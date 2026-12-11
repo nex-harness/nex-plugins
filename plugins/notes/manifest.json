@@ -1,0 +1,15 @@
+{
+  "id": "notes",
+  "name": "Notes",
+  "version": "0.1.0",
+  "description": "Local-First Markdown workspace with [[wikilinks]], backlinks, and pluggable sync providers.",
+  "icon": "book-open",
+  "runtime": "js",
+  "ui": {
+    "entry": "ui/index.html",
+    "slots": ["rail", "workbench_tab"],
+    "title": "Notes",
+    "description": "Local-First Markdown knowledge base with wikilinks & sync"
+  },
+  "permissions": ["fs:scope:notes", "capabilities:sync.provider", "chat.insert"]
+}

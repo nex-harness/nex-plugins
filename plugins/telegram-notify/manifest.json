@@ -1,0 +1,58 @@
+{
+  "id": "telegram-notify",
+  "name": "Telegram Bot",
+  "version": "0.1.0",
+  "description": "Forward Nex task completions and approval prompts to Telegram chats or forum topics.",
+  "runtime": "js",
+  "backend": "backend.js",
+  "provides": ["notify.channel"],
+  "permissions": ["http:*", "secrets"],
+  "settings_schema": [
+    {
+      "key": "bot_token",
+      "label": "Bot Token",
+      "type": "password",
+      "required": true,
+      "placeholder": "123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11"
+    },
+    {
+      "key": "chat_id",
+      "label": "Chat ID",
+      "type": "text",
+      "required": true,
+      "placeholder": "123456789 or -1001234567890"
+    },
+    {
+      "key": "message_thread_id",
+      "label": "Forum Topic / Thread ID (Optional)",
+      "type": "text",
+      "placeholder": "42"
+    },
+    {
+      "key": "api_base_url",
+      "label": "API Base URL (Optional)",
+      "type": "text",
+      "default": "https://api.telegram.org",
+      "placeholder": "https://api.telegram.org"
+    },
+    {
+      "key": "events",
+      "label": "Forward Events",
+      "type": "multiselect",
+      "default": ["task_completed", "approval", "question", "plan_approval"],
+      "options": [
+        { "value": "task_completed", "label": "Task completed" },
+        { "value": "approval", "label": "Approval required" },
+        { "value": "question", "label": "Input / question requested" },
+        { "value": "plan_approval", "label": "Plan ready for review" }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "test",
+      "label": "Send Test Message",
+      "description": "Deliver a test notification to the configured Telegram chat."
+    }
+  ]
+}

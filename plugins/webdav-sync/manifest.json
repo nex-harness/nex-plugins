@@ -1,0 +1,56 @@
+{
+  "id": "webdav-sync",
+  "name": "WebDAV Sync",
+  "version": "0.1.0",
+  "description": "Local-First bidirectional WebDAV synchronization provider for plugin workspaces (e.g. Notes).",
+  "runtime": "js",
+  "backend": "backend.js",
+  "provides": ["sync.provider"],
+  "permissions": ["http:*", "secrets", "fs:scope:notes", "kv", "scheduler"],
+  "settings_schema": [
+    {
+      "key": "webdav_url",
+      "label": "WebDAV URL",
+      "type": "text",
+      "required": true,
+      "placeholder": "https://dav.example.com/nex-notes"
+    },
+    {
+      "key": "webdav_username",
+      "label": "Username",
+      "type": "text",
+      "placeholder": "alice"
+    },
+    {
+      "key": "webdav_password",
+      "label": "Password / App Password",
+      "type": "password"
+    },
+    {
+      "key": "sync_interval_sec",
+      "label": "Auto-Sync Interval (seconds)",
+      "type": "number",
+      "default": 300,
+      "description": "0 disables scheduled background synchronization."
+    },
+    {
+      "key": "scope",
+      "label": "Target FS Scope",
+      "type": "text",
+      "default": "notes",
+      "description": "Plugin storage scope to synchronize (default: notes)."
+    }
+  ],
+  "actions": [
+    {
+      "id": "test",
+      "label": "Test Connection",
+      "description": "Verify WebDAV endpoint reachability and credentials."
+    },
+    {
+      "id": "sync",
+      "label": "Sync Now",
+      "description": "Run bidirectional incremental sync immediately."
+    }
+  ]
+}

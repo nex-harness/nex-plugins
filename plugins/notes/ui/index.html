@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nex Notes Plugin</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="app" class="notes-shell">
+      <header class="notes-topbar">
+        <div class="notes-topbar-left">
+          <button id="toggle-tree-btn" class="icon-btn" title="Toggle sidebar">☰</button>
+          <span class="brand-title">Notes</span>
+          <span id="sync-area" class="sync-area"></span>
+        </div>
+        <div class="notes-topbar-right">
+          <div id="mode-group" class="segmented">
+            <button data-mode="edit" class="seg-btn">Edit</button>
+            <button data-mode="split" class="seg-btn active">Split</button>
+            <button data-mode="preview" class="seg-btn">Preview</button>
+          </div>
+          <button id="insert-chat-btn" class="action-btn">Insert to Chat</button>
+        </div>
+      </header>
+
+      <div class="notes-body">
+        <aside id="tree-pane" class="notes-sidebar">
+          <div class="sidebar-tools">
+            <input id="search-input" class="search-input" type="search" placeholder="Search notes…" />
+            <button id="new-note-btn" class="icon-btn" title="New Note">+📄</button>
+            <button id="new-folder-btn" class="icon-btn" title="New Folder">+📁</button>
+          </div>
+          <div id="create-bar" class="create-bar hidden">
+            <input id="create-input" type="text" placeholder="folder/note.md" />
+            <button id="create-submit-btn" class="primary-btn">Add</button>
+          </div>
+          <div id="tree-list" class="tree-list"></div>
+        </aside>
+
+        <main class="notes-main">
+          <div id="note-header" class="note-header">
+            <span id="active-path" class="active-path">Select a note</span>
+            <span id="save-status" class="save-status"></span>
+          </div>
+          <div id="wikilink-bar" class="wikilink-bar hidden"></div>
+
+          <div id="workspace-split" class="workspace-split">
+            <textarea id="editor" class="editor" spellcheck="false" placeholder="# Start writing Markdown..."></textarea>
+            <div id="preview" class="preview"></div>
+          </div>
+
+          <footer id="backlinks-panel" class="backlinks-panel">
+            <div class="backlinks-title">Backlinks (<span id="backlinks-count">0</span>)</div>
+            <div id="backlinks-list" class="backlinks-list"></div>
+          </footer>
+        </main>
+      </div>
+    </div>
+    <script src="./app.js"></script>
+  </body>
+</html>
