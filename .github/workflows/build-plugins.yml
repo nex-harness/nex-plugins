@@ -26,7 +26,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Resolve artifact suffix
+      - name: Resolve artifact suffix and release mode
         id: meta
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -35,16 +35,32 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           INPUT_SUFFIX: ${{ github.event.inputs.suffix }}
         run: |
+          release_kind="none"
+          release_tag=""
           if [ "$EVENT_NAME" = "release" ] && [ -n "$RELEASE_TAG" ]; then
             suffix="$RELEASE_TAG"
-          elif [[ "$REF_FULL" == refs/tags/* ]]; then
+            release_kind="existing_release"
+            release_tag="$RELEASE_TAG"
+          elif [[ "$REF_FULL" == refs/tags/v* ]]; then
             suffix="$REF_NAME"
+            release_tag="$REF_NAME"
+            if [[ "$REF_NAME" == *-* ]]; then
+              release_kind="prerelease_tag"
+            else
+              release_kind="release_tag"
+            fi
           elif [ -n "$INPUT_SUFFIX" ]; then
             suffix="$INPUT_SUFFIX"
+          elif [ "$EVENT_NAME" = "push" ] && [ "$REF_FULL" = "refs/heads/main" ]; then
+            suffix="$(git rev-parse --short=7 HEAD)"
+            release_kind="rolling_prerelease"
+            release_tag="prerelease"
           else
             suffix="$(git rev-parse --short=7 HEAD)"
           fi
           echo "suffix=${suffix#-}" >> "$GITHUB_OUTPUT"
+          echo "release_kind=$release_kind" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
 
       - name: Pack .nexapp bundles
         run: bash ./scripts/pack.sh "${{ steps.meta.outputs.suffix }}"
@@ -57,11 +73,43 @@ jobs:
             dist/*.nexapp
             dist/checksums.txt
 
-      - name: Upload assets to GitHub Release
-        if: github.event_name == 'release' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+      - name: Publish GitHub Release / Pre-release
+        if: steps.meta.outputs.release_kind != 'none'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+          KIND: ${{ steps.meta.outputs.release_kind }}
+          TAG: ${{ steps.meta.outputs.release_tag }}
+          SUFFIX: ${{ steps.meta.outputs.suffix }}
+          SHA: ${{ github.sha }}
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --generate-notes
-          gh release upload "$TAG" dist/*.nexapp dist/checksums.txt --clobber
+          if [ "$KIND" = "existing_release" ]; then
+            gh release upload "$TAG" dist/*.nexapp dist/checksums.txt --clobber
+          elif [ "$KIND" = "release_tag" ]; then
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" dist/*.nexapp dist/checksums.txt --clobber
+            else
+              gh release create "$TAG" dist/*.nexapp dist/checksums.txt --title "$TAG" --generate-notes
+            fi
+          elif [ "$KIND" = "prerelease_tag" ]; then
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" dist/*.nexapp dist/checksums.txt --clobber
+            else
+              gh release create "$TAG" dist/*.nexapp dist/checksums.txt --title "$TAG" --prerelease --generate-notes
+            fi
+          elif [ "$KIND" = "rolling_prerelease" ]; then
+            git tag -f "$TAG" "$SHA"
+            git push origin -f "refs/tags/$TAG"
+            notes="Pre-release build from commit \`${SUFFIX}\`."
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              old_assets="$(gh release view "$TAG" --json assets --jq '.assets[].name' || true)"
+              for asset in $old_assets; do
+                if [[ "$asset" == *.nexapp || "$asset" == "checksums.txt" ]]; then
+                  gh release delete-asset "$TAG" "$asset" --yes || true
+                fi
+              done
+              gh release edit "$TAG" --prerelease --notes "$notes" --latest=false
+              gh release upload "$TAG" dist/*.nexapp dist/checksums.txt --clobber
+            else
+              gh release create "$TAG" dist/*.nexapp dist/checksums.txt --title "Pre-release" --prerelease --latest=false --notes "$notes"
+            fi
+          fi
