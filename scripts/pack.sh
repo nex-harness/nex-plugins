@@ -11,9 +11,9 @@ rm -f "$DIST_DIR"/*.nexapp "$DIST_DIR/checksums.txt"
 
 sha256_file() {
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1"
+    sha256sum "$@"
   else
-    shasum -a 256 "$1"
+    shasum -a 256 "$@"
   fi
 }
 
