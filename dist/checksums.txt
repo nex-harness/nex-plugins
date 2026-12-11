@@ -1,0 +1,3 @@
+d674d8c52c8cba88ca8272e64f2ab37f53cd389855d6efba9e6e906370833de9  nex-plugin-notes.nexapp
+5f61bc3b950b949e054fd48533fc9b8a466acea6a566f2c84c26708ea496844d  nex-plugin-telegram-notify.nexapp
+e9fe8d4d848b7a357472a91db228313baa794c1414a01b812776e39cf3d94d3f  nex-plugin-webdav-sync.nexapp

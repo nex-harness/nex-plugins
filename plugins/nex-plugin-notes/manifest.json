@@ -1,5 +1,5 @@
 {
-  "id": "notes",
+  "id": "nex-plugin-notes",
   "name": "Notes",
   "version": "0.1.0",
   "description": "Local-First Markdown workspace with [[wikilinks]], backlinks, and pluggable sync providers.",

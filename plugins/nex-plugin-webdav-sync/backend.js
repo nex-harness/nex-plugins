@@ -2,7 +2,7 @@ function parseBaseUrl(rawUrl) {
   var trimmed = String(rawUrl || '').trim();
   var m = /^(https?:)\/\/([^/?#]+)(\/[^?#]*)?/i.exec(trimmed);
   if (!m) {
-    throw new Error('webdav-sync: invalid webdav_url: ' + trimmed);
+    throw new Error('nex-plugin-webdav-sync: invalid webdav_url: ' + trimmed);
   }
   var origin = m[1].toLowerCase() + '//' + m[2];
   var basePath = m[3] || '/';
@@ -384,7 +384,7 @@ exports.onAction = function (action, payload) {
   if (action === 'sync') {
     return syncScope(payload);
   }
-  throw new Error('webdav-sync: unknown action ' + action);
+  throw new Error('nex-plugin-webdav-sync: unknown action ' + action);
 };
 
 exports.onSchedule = function () {

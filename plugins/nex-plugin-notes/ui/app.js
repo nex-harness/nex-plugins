@@ -292,7 +292,7 @@
         return rpc('fs.writeFile', {
           scope: SCOPE,
           path: 'Welcome.md',
-          content: '# Welcome to Nex Notes\n\nThis Notes app runs as a sandboxed **.nexapp** plugin.\n\n- Link notes using `[[Welcome]]`\n- Enable `webdav-sync` plugin to synchronize this vault automatically.\n',
+          content: '# Welcome to Nex Notes\n\nThis Notes app runs as a sandboxed **.nexapp** plugin (`nex-plugin-notes`).\n\n- Link notes using `[[Welcome]]`\n- Enable `nex-plugin-webdav-sync` plugin to synchronize this vault automatically.\n',
         }).then(refreshTree);
       }
       renderTree();

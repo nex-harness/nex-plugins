@@ -1,5 +1,5 @@
 {
-  "id": "telegram-notify",
+  "id": "nex-plugin-telegram-notify",
   "name": "Telegram Bot",
   "version": "0.1.0",
   "description": "Forward Nex task completions and approval prompts to Telegram chats or forum topics.",

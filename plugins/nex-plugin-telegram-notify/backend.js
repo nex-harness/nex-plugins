@@ -51,11 +51,11 @@ function sendTelegram(msg) {
   var cfg = nex.config || {};
   var token = String(nex.secrets.get('bot_token') || '').trim();
   if (!token) {
-    throw new Error('telegram-notify: bot_token secret is required');
+    throw new Error('nex-plugin-telegram-notify: bot_token secret is required');
   }
   var chatId = String(cfg.chat_id || '').trim();
   if (!chatId) {
-    throw new Error('telegram-notify: chat_id is required');
+    throw new Error('nex-plugin-telegram-notify: chat_id is required');
   }
   var apiBase = String(cfg.api_base_url || 'https://api.telegram.org').trim().replace(/\/+$/, '');
   if (!apiBase) {
@@ -114,5 +114,5 @@ exports.onAction = function (action) {
       body: 'Nex App Plugin notifications will be delivered to this chat.',
     });
   }
-  throw new Error('telegram-notify: unknown action ' + action);
+  throw new Error('nex-plugin-telegram-notify: unknown action ' + action);
 };

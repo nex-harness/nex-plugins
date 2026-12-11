@@ -1,5 +1,5 @@
 {
-  "id": "webdav-sync",
+  "id": "nex-plugin-webdav-sync",
   "name": "WebDAV Sync",
   "version": "0.1.0",
   "description": "Local-First bidirectional WebDAV synchronization provider for plugin workspaces (e.g. Notes).",
