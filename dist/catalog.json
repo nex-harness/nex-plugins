@@ -1,0 +1,249 @@
+{
+  "version": 1,
+  "generated_at": 1797339721,
+  "plugins": [
+    {
+      "id": "nex-plugin-deepseek",
+      "name": "DeepSeek",
+      "version": "0.1.0",
+      "description": "Preconfigured DeepSeek Chat and DeepSeek Reasoner models using the OpenAI-compatible wire protocol.",
+      "icon": "cpu",
+      "runtime": "declarative",
+      "targets": [
+        "server",
+        "ui"
+      ],
+      "provides": [
+        "ai.provider"
+      ],
+      "permissions": [
+        "ai:provider",
+        "http:api.deepseek.com",
+        "secrets"
+      ],
+      "provider": {
+        "driver": "openai_chat",
+        "base_url": "https://api.deepseek.com/v1",
+        "proxy_mode": "direct",
+        "auth_mode": "api_key",
+        "models": [
+          {
+            "id": "deepseek-chat",
+            "display_name": "DeepSeek Chat",
+            "context_window": 128000,
+            "max_output_tokens": 8192,
+            "supports_tools": true,
+            "supports_caching": true
+          },
+          {
+            "id": "deepseek-reasoner",
+            "display_name": "DeepSeek Reasoner (R1)",
+            "context_window": 128000,
+            "max_output_tokens": 8192,
+            "supports_tools": true,
+            "supports_reasoning": true,
+            "supports_caching": true
+          }
+        ]
+      },
+      "workflows": [],
+      "skills": [],
+      "ui": null,
+      "filename": "nex-plugin-deepseek.nexapp",
+      "sha256": "3962336608a3b8e40328f7e8ced34600f1332c9e3070633640437f51a1e60c37",
+      "official": true,
+      "author": "Nex Official"
+    },
+    {
+      "id": "nex-plugin-notes",
+      "name": "Notes",
+      "version": "0.1.0",
+      "description": "Local-First Markdown workspace with [[wikilinks]], backlinks, and pluggable sync providers.",
+      "icon": "book-open",
+      "runtime": "js",
+      "targets": [],
+      "provides": [],
+      "permissions": [
+        "fs:scope:notes",
+        "capabilities:sync.provider",
+        "chat.insert"
+      ],
+      "provider": null,
+      "workflows": [],
+      "skills": [],
+      "ui": {
+        "entry": "ui/index.html",
+        "slots": [
+          "rail",
+          "workbench_tab"
+        ],
+        "title": "Notes",
+        "description": "Local-First Markdown knowledge base with wikilinks & sync"
+      },
+      "filename": "nex-plugin-notes.nexapp",
+      "sha256": "ab5a90459ce5744cc099637f46080a77a329e406c167033def5f56a4b7016559",
+      "official": true,
+      "author": "Nex Official"
+    },
+    {
+      "id": "nex-plugin-openrouter",
+      "name": "OpenRouter",
+      "version": "0.1.0",
+      "description": "Access Claude, GPT, Gemini, and open-weight models through OpenRouter with preconfigured headers and optional proxy routing.",
+      "icon": "sparkles",
+      "runtime": "declarative",
+      "targets": [
+        "server",
+        "ui"
+      ],
+      "provides": [
+        "ai.provider"
+      ],
+      "permissions": [
+        "ai:provider",
+        "http:openrouter.ai",
+        "secrets"
+      ],
+      "provider": {
+        "driver": "openai_chat",
+        "base_url": "https://openrouter.ai/api/v1",
+        "proxy_mode": "direct",
+        "auth_mode": "api_key",
+        "default_headers": {
+          "HTTP-Referer": "https://nex.tylinux.cn",
+          "X-Title": "Nex"
+        },
+        "models": [
+          {
+            "id": "anthropic/claude-sonnet-4",
+            "display_name": "Claude Sonnet 4 (OpenRouter)",
+            "context_window": 200000,
+            "max_output_tokens": 16384,
+            "supports_vision": true,
+            "supports_tools": true,
+            "supports_reasoning": true
+          },
+          {
+            "id": "openai/gpt-4.1",
+            "display_name": "GPT-4.1 (OpenRouter)",
+            "context_window": 1000000,
+            "max_output_tokens": 32768,
+            "supports_vision": true,
+            "supports_tools": true
+          },
+          {
+            "id": "google/gemini-2.5-pro",
+            "display_name": "Gemini 2.5 Pro (OpenRouter)",
+            "context_window": 1000000,
+            "max_output_tokens": 65536,
+            "supports_vision": true,
+            "supports_tools": true,
+            "supports_reasoning": true
+          }
+        ]
+      },
+      "workflows": [],
+      "skills": [],
+      "ui": null,
+      "filename": "nex-plugin-openrouter.nexapp",
+      "sha256": "2befd53e02e263b36259ae09d0ebda8e1f897f1f5e8ce0fa045c58f80e479d0e",
+      "official": true,
+      "author": "Nex Official"
+    },
+    {
+      "id": "nex-plugin-pr-review",
+      "name": "PR Review Kit",
+      "version": "0.1.0",
+      "description": "Bundled /pr-review workflow, engineering checklist skill, and pr_review_checklist Runner tool.",
+      "icon": "git-pull-request",
+      "runtime": "js",
+      "targets": [
+        "runner",
+        "ui"
+      ],
+      "provides": [
+        "workflow",
+        "agent.skill",
+        "agent.tool"
+      ],
+      "permissions": [
+        "workflow:run",
+        "tool:register"
+      ],
+      "provider": null,
+      "workflows": [
+        {
+          "name": "pr-review",
+          "title": "PR Review",
+          "description": "Structured pull request review with security, correctness, and test checks.",
+          "kind": "prompt",
+          "entry": "workflows/pr-review.md",
+          "thinking_effort": "high"
+        }
+      ],
+      "skills": [
+        {
+          "name": "pr-review-checklist",
+          "description": "Engineering review checklist for diffs and pull requests.",
+          "entry": "skills/review-checklist.md"
+        }
+      ],
+      "ui": null,
+      "filename": "nex-plugin-pr-review.nexapp",
+      "sha256": "5bed0b1e6d516d2c4d70f019e661939e4f83bafd57582cb71ba22ad733c8384d",
+      "official": true,
+      "author": "Nex Official"
+    },
+    {
+      "id": "nex-plugin-telegram-notify",
+      "name": "Telegram Bot",
+      "version": "0.1.0",
+      "description": "Forward Nex task completions and approval prompts to Telegram chats or forum topics.",
+      "icon": "",
+      "runtime": "js",
+      "targets": [],
+      "provides": [
+        "notify.channel"
+      ],
+      "permissions": [
+        "http:*",
+        "secrets"
+      ],
+      "provider": null,
+      "workflows": [],
+      "skills": [],
+      "ui": null,
+      "filename": "nex-plugin-telegram-notify.nexapp",
+      "sha256": "b7e3dc9ee2a5a0d1b28f1a3d8e0d80f5bb6dba22f728df3dbe089d3767b9059a",
+      "official": true,
+      "author": "Nex Official"
+    },
+    {
+      "id": "nex-plugin-webdav-sync",
+      "name": "WebDAV Sync",
+      "version": "0.1.0",
+      "description": "Local-First bidirectional WebDAV synchronization provider for plugin workspaces (e.g. Notes).",
+      "icon": "",
+      "runtime": "js",
+      "targets": [],
+      "provides": [
+        "sync.provider"
+      ],
+      "permissions": [
+        "http:*",
+        "secrets",
+        "fs:scope:notes",
+        "kv",
+        "scheduler"
+      ],
+      "provider": null,
+      "workflows": [],
+      "skills": [],
+      "ui": null,
+      "filename": "nex-plugin-webdav-sync.nexapp",
+      "sha256": "e1bf6ba7df31d959f5f44dfe1d312349f7fd64a3249db8214f64a8f3390e5fd2",
+      "official": true,
+      "author": "Nex Official"
+    }
+  ]
+}

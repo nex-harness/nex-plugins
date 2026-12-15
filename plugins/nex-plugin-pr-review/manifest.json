@@ -1,0 +1,29 @@
+{
+  "id": "nex-plugin-pr-review",
+  "name": "PR Review Kit",
+  "version": "0.1.0",
+  "description": "Bundled /pr-review workflow, engineering checklist skill, and pr_review_checklist Runner tool.",
+  "icon": "git-pull-request",
+  "runtime": "js",
+  "targets": ["runner", "ui"],
+  "runner_entry": "runner.ts",
+  "provides": ["workflow", "agent.skill", "agent.tool"],
+  "permissions": ["workflow:run", "tool:register"],
+  "workflows": [
+    {
+      "name": "pr-review",
+      "title": "PR Review",
+      "description": "Structured pull request review with security, correctness, and test checks.",
+      "kind": "prompt",
+      "entry": "workflows/pr-review.md",
+      "thinking_effort": "high"
+    }
+  ],
+  "skills": [
+    {
+      "name": "pr-review-checklist",
+      "description": "Engineering review checklist for diffs and pull requests.",
+      "entry": "skills/review-checklist.md"
+    }
+  ]
+}

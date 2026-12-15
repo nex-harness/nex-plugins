@@ -1,0 +1,71 @@
+{
+  "id": "nex-plugin-openrouter",
+  "name": "OpenRouter",
+  "version": "0.1.0",
+  "description": "Access Claude, GPT, Gemini, and open-weight models through OpenRouter with preconfigured headers and optional proxy routing.",
+  "icon": "sparkles",
+  "runtime": "declarative",
+  "targets": ["server", "ui"],
+  "provides": ["ai.provider"],
+  "permissions": ["ai:provider", "http:openrouter.ai", "secrets"],
+  "provider": {
+    "driver": "openai_chat",
+    "base_url": "https://openrouter.ai/api/v1",
+    "proxy_mode": "direct",
+    "auth_mode": "api_key",
+    "default_headers": {
+      "HTTP-Referer": "https://nex.tylinux.cn",
+      "X-Title": "Nex"
+    },
+    "models": [
+      {
+        "id": "anthropic/claude-sonnet-4",
+        "display_name": "Claude Sonnet 4 (OpenRouter)",
+        "context_window": 200000,
+        "max_output_tokens": 16384,
+        "supports_vision": true,
+        "supports_tools": true,
+        "supports_reasoning": true
+      },
+      {
+        "id": "openai/gpt-4.1",
+        "display_name": "GPT-4.1 (OpenRouter)",
+        "context_window": 1000000,
+        "max_output_tokens": 32768,
+        "supports_vision": true,
+        "supports_tools": true
+      },
+      {
+        "id": "google/gemini-2.5-pro",
+        "display_name": "Gemini 2.5 Pro (OpenRouter)",
+        "context_window": 1000000,
+        "max_output_tokens": 65536,
+        "supports_vision": true,
+        "supports_tools": true,
+        "supports_reasoning": true
+      }
+    ]
+  },
+  "settings_schema": [
+    {
+      "key": "api_key",
+      "label": "API Key",
+      "type": "password",
+      "required": true,
+      "placeholder": "sk-or-v1-..."
+    },
+    {
+      "key": "base_url",
+      "label": "API Base URL (Optional)",
+      "type": "text",
+      "default": "https://openrouter.ai/api/v1",
+      "placeholder": "https://openrouter.ai/api/v1"
+    },
+    {
+      "key": "proxy_url",
+      "label": "HTTP / SOCKS5 Proxy (Optional)",
+      "type": "text",
+      "placeholder": "http://127.0.0.1:7890"
+    }
+  ]
+}

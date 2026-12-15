@@ -72,6 +72,7 @@ jobs:
           path: |
             dist/*.nexapp
             dist/checksums.txt
+            dist/catalog.json
 
       - name: Publish GitHub Release / Pre-release
         if: steps.meta.outputs.release_kind != 'none'
@@ -83,18 +84,18 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           if [ "$KIND" = "existing_release" ]; then
-            gh release upload "$TAG" dist/*.nexapp dist/checksums.txt --clobber
+            gh release upload "$TAG" dist/*.nexapp dist/checksums.txt dist/catalog.json --clobber
           elif [ "$KIND" = "release_tag" ]; then
             if gh release view "$TAG" >/dev/null 2>&1; then
-              gh release upload "$TAG" dist/*.nexapp dist/checksums.txt --clobber
+              gh release upload "$TAG" dist/*.nexapp dist/checksums.txt dist/catalog.json --clobber
             else
-              gh release create "$TAG" dist/*.nexapp dist/checksums.txt --title "$TAG" --generate-notes
+              gh release create "$TAG" dist/*.nexapp dist/checksums.txt dist/catalog.json --title "$TAG" --generate-notes
             fi
           elif [ "$KIND" = "prerelease_tag" ]; then
             if gh release view "$TAG" >/dev/null 2>&1; then
-              gh release upload "$TAG" dist/*.nexapp dist/checksums.txt --clobber
+              gh release upload "$TAG" dist/*.nexapp dist/checksums.txt dist/catalog.json --clobber
             else
-              gh release create "$TAG" dist/*.nexapp dist/checksums.txt --title "$TAG" --prerelease --generate-notes
+              gh release create "$TAG" dist/*.nexapp dist/checksums.txt dist/catalog.json --title "$TAG" --prerelease --generate-notes
             fi
           elif [ "$KIND" = "rolling_prerelease" ]; then
             git tag -f "$TAG" "$SHA"
@@ -103,13 +104,13 @@ jobs:
             if gh release view "$TAG" >/dev/null 2>&1; then
               old_assets="$(gh release view "$TAG" --json assets --jq '.assets[].name' || true)"
               for asset in $old_assets; do
-                if [[ "$asset" == *.nexapp || "$asset" == "checksums.txt" ]]; then
+                if [[ "$asset" == *.nexapp || "$asset" == "checksums.txt" || "$asset" == "catalog.json" ]]; then
                   gh release delete-asset "$TAG" "$asset" --yes || true
                 fi
               done
               gh release edit "$TAG" --prerelease --notes "$notes" --latest=false
-              gh release upload "$TAG" dist/*.nexapp dist/checksums.txt --clobber
+              gh release upload "$TAG" dist/*.nexapp dist/checksums.txt dist/catalog.json --clobber
             else
-              gh release create "$TAG" dist/*.nexapp dist/checksums.txt --title "Pre-release" --prerelease --latest=false --notes "$notes"
+              gh release create "$TAG" dist/*.nexapp dist/checksums.txt dist/catalog.json --title "Pre-release" --prerelease --latest=false --notes "$notes"
             fi
           fi

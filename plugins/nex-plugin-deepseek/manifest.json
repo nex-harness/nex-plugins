@@ -1,0 +1,58 @@
+{
+  "id": "nex-plugin-deepseek",
+  "name": "DeepSeek",
+  "version": "0.1.0",
+  "description": "Preconfigured DeepSeek Chat and DeepSeek Reasoner models using the OpenAI-compatible wire protocol.",
+  "icon": "cpu",
+  "runtime": "declarative",
+  "targets": ["server", "ui"],
+  "provides": ["ai.provider"],
+  "permissions": ["ai:provider", "http:api.deepseek.com", "secrets"],
+  "provider": {
+    "driver": "openai_chat",
+    "base_url": "https://api.deepseek.com/v1",
+    "proxy_mode": "direct",
+    "auth_mode": "api_key",
+    "models": [
+      {
+        "id": "deepseek-chat",
+        "display_name": "DeepSeek Chat",
+        "context_window": 128000,
+        "max_output_tokens": 8192,
+        "supports_tools": true,
+        "supports_caching": true
+      },
+      {
+        "id": "deepseek-reasoner",
+        "display_name": "DeepSeek Reasoner (R1)",
+        "context_window": 128000,
+        "max_output_tokens": 8192,
+        "supports_tools": true,
+        "supports_reasoning": true,
+        "supports_caching": true
+      }
+    ]
+  },
+  "settings_schema": [
+    {
+      "key": "api_key",
+      "label": "API Key",
+      "type": "password",
+      "required": true,
+      "placeholder": "sk-..."
+    },
+    {
+      "key": "base_url",
+      "label": "API Base URL (Optional)",
+      "type": "text",
+      "default": "https://api.deepseek.com/v1",
+      "placeholder": "https://api.deepseek.com/v1"
+    },
+    {
+      "key": "proxy_url",
+      "label": "HTTP / SOCKS5 Proxy (Optional)",
+      "type": "text",
+      "placeholder": "http://127.0.0.1:7890"
+    }
+  ]
+}

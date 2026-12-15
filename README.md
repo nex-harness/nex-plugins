@@ -7,6 +7,9 @@ Official external `.nexapp` plugins for [Nex-v3](https://github.com/nex-harness/
 - `plugins/nex-plugin-telegram-notify` — Headless `notify.channel` plugin for delivering task completions & approval alerts to Telegram.
 - `plugins/nex-plugin-webdav-sync` — Headless `sync.provider` plugin for Local-First bidirectional WebDAV synchronization (supports conflict-safe backups and scheduled sync).
 - `plugins/nex-plugin-notes` — Micro-app UI (`rail` + `workbench_tab`) for Local-First Markdown notes with `[[wikilinks]]`, backlinks, Chat insertion, and automatic integration with any installed `sync.provider`.
+- `plugins/nex-plugin-openrouter` — Declarative `ai.provider` preset for OpenRouter (`openai_chat`, custom headers, optional HTTP/SOCKS5 proxy, curated Claude/GPT/Gemini models).
+- `plugins/nex-plugin-deepseek` — Declarative `ai.provider` preset for DeepSeek (`deepseek-chat` and `deepseek-reasoner` with caching & proxy support).
+- `plugins/nex-plugin-pr-review` — Workflow bundle (`workflow` + `agent.skill` + `agent.tool`) providing `/pr-review`, the `pr-review-checklist` skill, and the `pr_review_checklist` Runner tool.
 
 ## Packaging `.nexapp` Bundles
 
@@ -14,4 +17,4 @@ Official external `.nexapp` plugins for [Nex-v3](https://github.com/nex-harness/
 ./scripts/pack.sh
 ```
 
-Outputs `dist/nex-plugin-telegram-notify.nexapp`, `dist/nex-plugin-webdav-sync.nexapp`, and `dist/nex-plugin-notes.nexapp` (or `nex-plugin-<name>-<version|hash>.nexapp` when a suffix is passed). You can also mount any `plugins/<name>` directory directly inside **Nex Settings → Plugins** for live development.
+Outputs `dist/*.nexapp`, `dist/checksums.txt`, and `dist/catalog.json`. You can also mount any `plugins/<name>` directory directly inside **Nex Settings → Plugins** for live development.
