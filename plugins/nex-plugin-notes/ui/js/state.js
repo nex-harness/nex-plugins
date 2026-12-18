@@ -74,9 +74,20 @@ function normalizeWorkspace(raw) {
     Object.keys(raw.sessions).forEach((vaultId) => {
       const s = raw.sessions[vaultId];
       if (!s || typeof s !== 'object') return;
+      const tabs = Array.isArray(s.tabs)
+        ? s.tabs
+            .filter((t) => t && typeof t.path === 'string' && t.path)
+            .map((t) => ({
+              path: t.path,
+              cursor: t.cursor && typeof t.cursor.line === 'number'
+                ? { line: t.cursor.line, ch: t.cursor.ch || 0 }
+                : null,
+            }))
+        : [];
       next.sessions[vaultId] = {
         activePath: typeof s.activePath === 'string' ? s.activePath : '',
         mode: typeof s.mode === 'string' ? s.mode : '',
+        tabs,
       };
     });
   }

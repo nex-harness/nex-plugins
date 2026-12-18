@@ -1,7 +1,5 @@
-// Markdown parsing helpers (links/tags/headings/frontmatter) + a temporary
-// preview renderer (to be replaced by markdown-it in P1).
-
-import { escapeHTML } from './dom.js';
+// Markdown parsing helpers (links/tags/headings/frontmatter/tasks) shared by the
+// indexer and the editor toolbar. Rendering lives in preview.js (markdown-it).
 
 const WIKILINK_RE = /\[\[([^\[\]\n]+)\]\]/g;
 const TAG_RE = /(^|[\s(（【「『,，;；:：])#([A-Za-z0-9_\-\u4e00-\u9fff][\w\-\u4e00-\u9fff/]*)/g;
@@ -68,6 +66,7 @@ export function parseNote(content) {
   const links = [];
   const tags = new Set();
   const headings = [];
+  const tasks = [];
 
   const fmTags = fm.data.tags;
   if (Array.isArray(fmTags)) fmTags.forEach((t) => tags.add(String(t).replace(/^#/, '').toLowerCase()));
@@ -89,6 +88,11 @@ export function parseNote(content) {
     const heading = line.match(HEADING_RE);
     if (heading) {
       headings.push({ level: heading[1].length, text: heading[2].trim(), line: i + 1 });
+    }
+
+    const task = line.match(/^\s*[-*+]\s+\[([ xX])\]\s+/);
+    if (task) {
+      tasks.push({ line: i + 1, checked: task[1].toLowerCase() === 'x' });
     }
 
     const scan = stripInlineCode(line);
@@ -125,6 +129,7 @@ export function parseNote(content) {
     links,
     tags: Array.from(tags),
     headings,
+    tasks,
   };
 }
 
@@ -137,111 +142,6 @@ export function extractWikilinks(content) {
     out.push(l.target);
   });
   return out;
-}
-
-// --- Temporary preview renderer (replaced in P1 by markdown-it) -----------
-
-const SAFE_URL_RE = /^(https?:|mailto:|#|\/)/i;
-
-function renderInline(line) {
-  let out = escapeHTML(line);
-  out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
-  out = out.replace(/\[\[([^\[\]\n]+)\]\]/g, (_, inner) => {
-    const { target, alias, heading } = parseWikilinkInner(inner.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
-    const label = alias || (target + (heading ? '#' + heading : ''));
-    return `<a href="#" class="wikilink-inline" data-wikilink="${escapeHTML(target)}">[[${escapeHTML(label)}]]</a>`;
-  });
-  out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, url) => {
-    if (!SAFE_URL_RE.test(url)) return m;
-    return `<span class="image-placeholder">🖼 ${escapeHTML(alt || url)}</span>`;
-  });
-  out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, text, url) => {
-    if (!SAFE_URL_RE.test(url)) return m;
-    return `<a href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
-  });
-  out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
-  out = out.replace(/~~([^~]+)~~/g, '<del>$1</del>');
-  out = out.replace(/(^|\s)#([A-Za-z0-9_\-\u4e00-\u9fff][\w\-\u4e00-\u9fff/]*)/g, '$1<span class="inline-tag">#$2</span>');
-  return out;
-}
-
-export function renderMarkdown(md) {
-  const lines = String(md || '').split('\n');
-  const html = [];
-  let inCode = false;
-  let codeLang = '';
-  let inList = false;
-  let listTag = 'ul';
-
-  const closeList = () => {
-    if (inList) { html.push(`</${listTag}>`); inList = false; }
-  };
-
-  lines.forEach((line) => {
-    const fence = line.match(/^\s*(```+|~~~+)\s*([\w-]*)/);
-    if (fence) {
-      if (!inCode) {
-        closeList();
-        inCode = true;
-        codeLang = fence[2] || '';
-        html.push(`<pre><code${codeLang ? ` class="language-${escapeHTML(codeLang)}"` : ''}>`);
-      } else {
-        inCode = false;
-        html.push('</code></pre>');
-      }
-      return;
-    }
-    if (inCode) {
-      html.push(escapeHTML(line) + '\n');
-      return;
-    }
-
-    const trimmed = line.trim();
-    if (trimmed === '') { closeList(); return; }
-
-    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) { closeList(); html.push('<hr />'); return; }
-
-    const heading = line.match(/^(#{1,6})\s+(.*)$/);
-    if (heading) {
-      closeList();
-      const level = heading[1].length;
-      html.push(`<h${level}>${renderInline(heading[2])}</h${level}>`);
-      return;
-    }
-
-    const quote = line.match(/^>\s?(.*)$/);
-    if (quote) { closeList(); html.push(`<blockquote>${renderInline(quote[1])}</blockquote>`); return; }
-
-    const task = line.match(/^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/);
-    if (task) {
-      if (!inList || listTag !== 'ul') { closeList(); listTag = 'ul'; html.push('<ul class="task-list">'); inList = true; }
-      const checked = task[1].toLowerCase() === 'x' ? ' checked' : '';
-      html.push(`<li class="task-item"><input type="checkbox" disabled${checked} /> ${renderInline(task[2])}</li>`);
-      return;
-    }
-
-    const bullet = line.match(/^\s*[-*+]\s+(.*)$/);
-    if (bullet) {
-      if (!inList || listTag !== 'ul') { closeList(); listTag = 'ul'; html.push('<ul>'); inList = true; }
-      html.push(`<li>${renderInline(bullet[1])}</li>`);
-      return;
-    }
-
-    const ordered = line.match(/^\s*\d+[.)]\s+(.*)$/);
-    if (ordered) {
-      if (!inList || listTag !== 'ol') { closeList(); listTag = 'ol'; html.push('<ol>'); inList = true; }
-      html.push(`<li>${renderInline(ordered[1])}</li>`);
-      return;
-    }
-
-    closeList();
-    html.push(`<p>${renderInline(line)}</p>`);
-  });
-
-  if (inCode) html.push('</code></pre>');
-  closeList();
-  return html.join('');
 }
 
 export function countWords(text) {

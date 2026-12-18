@@ -1,4 +1,4 @@
-// Nex Notes — app bootstrap: layout, vaults, editor wiring, save/conflict UI.
+// Nex Notes — app bootstrap: layout, vaults, tabs, editor wiring, search, shortcuts.
 
 import { applyTheme, fetchHostContext, onHostInit } from './js/rpc.js';
 import {
@@ -25,9 +25,12 @@ import {
   reindexRenamedPath,
   removeIndexedPath,
   resolveWikilink,
+  tagIndex,
   updateIndexedFile,
 } from './js/indexer.js';
-import { countWords, parseNote, renderMarkdown } from './js/markdown.js';
+import { countWords, parseNote } from './js/markdown.js';
+import { renderMarkdown } from './js/preview.js';
+import { createEditor } from './js/editor.js';
 import {
   activeVault,
   ensureRegistry,
@@ -43,7 +46,28 @@ import { loadWorkspace, saveWorkspaceNow, scheduleWorkspaceSave, workspace } fro
 import { loadTrash, moveToTrash } from './js/trash.js';
 import { initTree, setActive, setCollapsed, setTree } from './js/tree.js';
 import { openVaultModal } from './js/vault-ui.js';
-import { clear, closeModal, confirmModal, h, openModal } from './js/dom.js';
+import {
+  clear,
+  closeModal,
+  confirmModal,
+  copyText,
+  h,
+  openModal,
+} from './js/dom.js';
+import {
+  closeTab,
+  ensureSession,
+  getTabCursor,
+  getTabs,
+  openTab,
+  remapTabsUnder,
+  removeTabsUnder,
+  renderTabs,
+  setActiveTab,
+  setTabCursor,
+} from './js/tabs.js';
+import { closeAnyPalette, openCommandPalette, openQuickSwitcher } from './js/palette.js';
+import { createSearchPanel } from './js/search-panel.js';
 
 const els = {
   treePane: document.getElementById('tree-pane'),
@@ -53,9 +77,14 @@ const els = {
   vaultManageBtn: document.getElementById('vault-manage-btn'),
   vaultPathHint: document.getElementById('vault-path-hint'),
   searchInput: document.getElementById('search-input'),
+  globalSearchBtn: document.getElementById('global-search-btn'),
+  quickSwitchBtn: document.getElementById('quick-switch-btn'),
   newNoteBtn: document.getElementById('new-note-btn'),
   newFolderBtn: document.getElementById('new-folder-btn'),
   treeList: document.getElementById('tree-list'),
+  tabBar: document.getElementById('tab-bar'),
+  navBackBtn: document.getElementById('nav-back-btn'),
+  navForwardBtn: document.getElementById('nav-forward-btn'),
   activePath: document.getElementById('active-path'),
   saveStatus: document.getElementById('save-status'),
   wordCount: document.getElementById('word-count'),
@@ -64,8 +93,15 @@ const els = {
   conflictLocalBtn: document.getElementById('conflict-local-btn'),
   conflictRemoteBtn: document.getElementById('conflict-remote-btn'),
   conflictCopyBtn: document.getElementById('conflict-copy-btn'),
+  searchPanel: document.getElementById('search-panel'),
+  searchPanelInput: document.getElementById('search-panel-input'),
+  searchPanelReplaceInput: document.getElementById('search-replace-input'),
+  searchReplaceAll: document.getElementById('search-replace-all'),
+  searchSummary: document.getElementById('search-summary'),
+  searchResults: document.getElementById('search-results'),
+  searchPanelClose: document.getElementById('search-panel-close'),
   wikilinkBar: document.getElementById('wikilink-bar'),
-  editor: document.getElementById('editor'),
+  editorHost: document.getElementById('editor-host'),
   preview: document.getElementById('preview'),
   backlinksCount: document.getElementById('backlinks-count'),
   backlinksList: document.getElementById('backlinks-list'),
@@ -77,6 +113,12 @@ const els = {
 
 let rawTree = [];
 let currentMode = 'split';
+let hostSlot = 'workbench_tab';
+let editor = null;
+let searchPanel = null;
+let currentTheme = 'light';
+const editorStates = new Map(); // scopePath -> cached EditorState for open tabs
+const navHistory = { back: [], forward: [] };
 
 // --- Toast ---------------------------------------------------------------
 
@@ -90,6 +132,14 @@ function toast(message, kind = 'info', ms = 2600) {
   }, ms);
 }
 
+// --- Theme ---------------------------------------------------------------
+
+function setTheme(theme) {
+  currentTheme = theme === 'dark' ? 'dark' : 'light';
+  applyTheme(currentTheme);
+  if (editor) editor.setTheme(currentTheme === 'dark');
+}
+
 // --- Vault chrome --------------------------------------------------------
 
 function updateVaultChrome() {
@@ -99,14 +149,9 @@ function updateVaultChrome() {
   els.vaultPathHint.title = '笔记存储在 Nex 数据目录下的 ' + vaultStoragePath(vault);
 }
 
-function sessionFor(vaultId) {
-  if (!workspace.sessions[vaultId]) workspace.sessions[vaultId] = { activePath: '', mode: '' };
-  return workspace.sessions[vaultId];
-}
-
 function saveSession() {
   const vault = activeVault();
-  const s = sessionFor(vault.id);
+  const s = ensureSession(vault.id);
   s.activePath = doc.path || '';
   s.mode = currentMode;
   scheduleWorkspaceSave();
@@ -155,9 +200,17 @@ function setMode(next) {
   els.modeGroup.querySelectorAll('.seg-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.getAttribute('data-mode') === next);
   });
-  els.editor.classList.toggle('hidden', next === 'preview');
+  els.editorHost.classList.toggle('hidden', next === 'preview');
   els.preview.classList.toggle('hidden', next === 'edit');
+  if (editor && next !== 'preview') {
+    requestAnimationFrame(() => editor.view.requestMeasure());
+  }
   saveSession();
+}
+
+function toggleEditPreview() {
+  if (currentMode === 'preview') setMode('edit');
+  else setMode('preview');
 }
 
 function renderPreview() {
@@ -165,10 +218,25 @@ function renderPreview() {
   els.preview.querySelectorAll('[data-wikilink]').forEach((a) => {
     a.addEventListener('click', (ev) => {
       ev.preventDefault();
-      openWikilink(a.getAttribute('data-wikilink'));
+      void openWikilink(a.getAttribute('data-wikilink'));
     });
   });
+  els.preview.querySelectorAll('input.task-list-item-checkbox').forEach((box, idx) => {
+    box.disabled = false;
+    box.addEventListener('change', () => toggleTask(idx));
+  });
   els.wordCount.textContent = doc.path ? `${countWords(doc.content)} 字` : '';
+}
+
+function toggleTask(index) {
+  const tasks = parseNote(doc.content).tasks;
+  const task = tasks[index];
+  if (!task) return;
+  const lines = doc.content.split('\n');
+  const i = task.line - 1;
+  if (!lines[i]) return;
+  lines[i] = lines[i].replace(/\[([ xX])\]/, (_, c) => (c.trim() === '' ? '[x]' : '[ ]'));
+  if (editor) editor.setValue(lines.join('\n'));
 }
 
 function renderWikilinkBar() {
@@ -184,13 +252,12 @@ function renderWikilinkBar() {
   els.wikilinkBar.classList.toggle('hidden', unique.length === 0);
   unique.forEach((link) => {
     const resolved = resolveWikilink(link.target, doc.path);
-    const btn = h('button', {
+    els.wikilinkBar.appendChild(h('button', {
       class: `wikilink-chip${resolved ? '' : ' unresolved'}`,
       text: `[[${link.target}]]`,
       title: resolved ? resolved : '未创建 — 点击创建',
-      onclick: () => openWikilink(link.target),
-    });
-    els.wikilinkBar.appendChild(btn);
+      onclick: () => { void openWikilink(link.target); },
+    }));
   });
 }
 
@@ -210,8 +277,21 @@ function renderBacklinks() {
       class: 'backlink-row',
       text: rel,
       title: scopePath,
-      onclick: () => openNote(scopePath),
+      onclick: () => { void navigate(scopePath); },
     }));
+  });
+}
+
+function renderTabsNow() {
+  if (!els.tabBar) return;
+  const vault = activeVault();
+  renderTabs(els.tabBar, {
+    vaultId: vault.id,
+    activePath: doc.path,
+    dirtyPath: doc.dirty || doc.conflict ? doc.path : '',
+    onSelect: (path) => { if (path !== doc.path) void navigate(path); },
+    onClose: (path) => { void closeTabByPath(path); },
+    onNew: () => { void createNoteInCurrentFolder(); },
   });
 }
 
@@ -219,9 +299,46 @@ function renderAllEditorUi() {
   renderPreview();
   renderWikilinkBar();
   renderBacklinks();
+  renderTabsNow();
+}
+
+// --- Editor state sync ---------------------------------------------------
+
+function rememberEditorState() {
+  if (!editor || !doc.path) return;
+  editorStates.set(doc.path, editor.saveState());
+  setTabCursor(activeVault().id, doc.path, editor.getCursor());
+}
+
+function syncEditorWithDoc({ focus = false } = {}) {
+  if (!editor) return;
+  const cached = doc.path ? editorStates.get(doc.path) : null;
+  if (cached && cached.doc.toString() === doc.content) {
+    editor.restoreState(cached);
+    editorStates.delete(doc.path);
+  } else {
+    editor.setValue(doc.content);
+    if (doc.path) editorStates.delete(doc.path);
+    const cursor = doc.path ? getTabCursor(activeVault().id, doc.path) : null;
+    if (cursor) editor.setCursor(cursor.line, cursor.ch);
+    else editor.setCursor(1, 0);
+  }
+  if (focus) editor.focus();
+}
+
+function handleEditorChange(text) {
+  setContent(text);
+  renderPreview();
+  renderWikilinkBar();
+  scheduleSave();
 }
 
 // --- Save status / conflict UI ------------------------------------------
+
+function updateNavButtons() {
+  els.navBackBtn.disabled = navHistory.back.length === 0;
+  els.navForwardBtn.disabled = navHistory.forward.length === 0;
+}
 
 function updateStatusUi() {
   const map = {
@@ -244,11 +361,12 @@ function updateStatusUi() {
     els.conflictRemoteBtn.textContent = doc.conflict.remoteMissing ? '放弃本地' : '载入远端';
   }
   els.activePath.textContent = doc.path ? (toVaultRel(doc.path) || doc.path) : 'Select a note';
+  renderTabsNow();
 }
 
 store.on('status', updateStatusUi);
 store.on('loaded', () => {
-  els.editor.value = doc.content;
+  syncEditorWithDoc();
   renderAllEditorUi();
   updateStatusUi();
   setActive(doc.path);
@@ -290,9 +408,23 @@ els.conflictCopyBtn.addEventListener('click', async () => {
   }
 });
 
-// --- Note open / create / rename / delete --------------------------------
+// --- Navigation ----------------------------------------------------------
 
-async function openNote(scopePath) {
+function resetDocView() {
+  if (editor) editor.setValue('');
+  clear(els.preview);
+  clear(els.wikilinkBar);
+  els.wikilinkBar.classList.add('hidden');
+  renderBacklinks();
+  setActive('');
+  updateStatusUi();
+}
+
+async function navigate(scopePath, opts = {}) {
+  await openNote(scopePath, { recordHistory: true, ...opts });
+}
+
+async function openNote(scopePath, { line, col, recordHistory = false } = {}) {
   if (doc.conflict) {
     await confirmModal({
       title: '未解决的冲突',
@@ -301,17 +433,73 @@ async function openNote(scopePath) {
     });
     return;
   }
+  if (!editor) return;
+  const vault = activeVault();
+  rememberEditorState();
+  if (recordHistory && doc.path && doc.path !== scopePath) {
+    navHistory.back.push({ path: doc.path });
+    if (navHistory.back.length > 100) navHistory.back.shift();
+    navHistory.forward = [];
+  }
   try {
     await store.loadDoc(scopePath);
   } catch (err) {
     toast('打开失败：' + (err.message || err), 'error');
     return;
   }
+  openTab(vault.id, doc.path);
+  setActiveTab(vault.id, doc.path);
+  if (line) editor.setCursor(line, col || 0);
   setActive(doc.path);
   saveSession();
   renderAllEditorUi();
   updateStatusUi();
+  updateNavButtons();
 }
+
+async function goBack() {
+  const prev = navHistory.back.pop();
+  if (!prev) return;
+  if (doc.path) navHistory.forward.push({ path: doc.path });
+  await openNote(prev.path, { recordHistory: false });
+  updateNavButtons();
+}
+
+async function goForward() {
+  const next = navHistory.forward.pop();
+  if (!next) return;
+  if (doc.path) navHistory.back.push({ path: doc.path });
+  await openNote(next.path, { recordHistory: false });
+  updateNavButtons();
+}
+
+async function closeTabByPath(path) {
+  const vault = activeVault();
+  editorStates.delete(path);
+  if (doc.path === path) {
+    if (doc.conflict) {
+      toast('当前笔记有未解决的冲突，请先在冲突栏处理', 'error');
+      return;
+    }
+    await flush();
+    const res = closeTab(vault.id, path);
+    navHistory.back = navHistory.back.filter((e) => e.path !== path);
+    navHistory.forward = navHistory.forward.filter((e) => e.path !== path);
+    if (res.nextPath) {
+      await openNote(res.nextPath, { recordHistory: false });
+    } else {
+      await store.detachDoc();
+      resetDocView();
+    }
+    renderTabsNow();
+    updateNavButtons();
+    return;
+  }
+  closeTab(vault.id, path);
+  renderTabsNow();
+}
+
+// --- Note create / rename / delete ---------------------------------------
 
 function namesInDir(files, dirRel, vault) {
   const names = [];
@@ -325,6 +513,21 @@ function namesInDir(files, dirRel, vault) {
     names.push(rest);
   });
   return names;
+}
+
+async function currentFolderRel() {
+  if (!doc.path) return '';
+  const rel = toVaultRel(doc.path) || '';
+  return rel ? dirname(rel) : '';
+}
+
+async function createNoteInCurrentFolder() {
+  if (doc.conflict) {
+    toast('当前笔记有未解决的冲突，请先在冲突栏处理', 'error');
+    return;
+  }
+  const dirRel = await currentFolderRel();
+  await handleCreateNote(dirRel, '未命名');
 }
 
 async function handleCreateNote(dirRel, name) {
@@ -343,7 +546,7 @@ async function handleCreateNote(dirRel, name) {
   }
   await refreshIndex({ vault });
   await refreshTree();
-  await openNote(scopePath);
+  await navigate(scopePath);
 }
 
 async function handleCreateFolder(dirRel, name) {
@@ -413,6 +616,16 @@ async function handleRename(scopePath, newName, kind) {
   });
 }
 
+function remapNavHistory(oldPath, newPath, kind) {
+  const remap = (p) => {
+    if (p === oldPath) return newPath;
+    if (kind === 'dir' && p.startsWith(oldPath + '/')) return newPath + p.slice(oldPath.length);
+    return p;
+  };
+  navHistory.back.forEach((e) => { e.path = remap(e.path); });
+  navHistory.forward.forEach((e) => { e.path = remap(e.path); });
+}
+
 async function applyRename(scopePath, newPath, kind, changes, vault) {
   const activeAffected =
     doc.path === scopePath ||
@@ -443,15 +656,21 @@ async function applyRename(scopePath, newPath, kind, changes, vault) {
   }
   reindexRenamedPath(scopePath, newPath, vault);
 
-  // 3. Fix up sessions and the open document.
+  // 3. Fix up sessions, tabs, history and the open document.
   Object.keys(workspace.sessions).forEach((vaultId) => {
     const s = workspace.sessions[vaultId];
-    if (!s || !s.activePath) return;
-    if (s.activePath === scopePath) s.activePath = newPath;
-    else if (kind === 'dir' && s.activePath.startsWith(scopePath + '/')) {
-      s.activePath = newPath + s.activePath.slice(scopePath.length);
+    if (!s) return;
+    if (s.activePath) {
+      if (s.activePath === scopePath) s.activePath = newPath;
+      else if (kind === 'dir' && s.activePath.startsWith(scopePath + '/')) {
+        s.activePath = newPath + s.activePath.slice(scopePath.length);
+      }
     }
   });
+  remapTabsUnder(vault.id, scopePath, newPath, kind);
+  remapNavHistory(scopePath, newPath, kind);
+  editorStates.clear();
+
   if (doc.path === scopePath) doc.path = newPath;
   else if (kind === 'dir' && doc.path.startsWith(scopePath + '/')) {
     doc.path = newPath + doc.path.slice(scopePath.length);
@@ -462,13 +681,14 @@ async function applyRename(scopePath, newPath, kind, changes, vault) {
   if (activeAffected) {
     const target = doc.path;
     doc.path = '';
-    if (target) await openNote(target);
+    if (target) await openNote(target, { recordHistory: false });
   } else {
     renderWikilinkBar();
     renderBacklinks();
     updateStatusUi();
   }
   saveSession();
+  renderTabsNow();
   toast(kind === 'dir' ? '文件夹已重命名' : '笔记已重命名');
 }
 
@@ -482,13 +702,7 @@ async function handleDelete(scopePath, kind) {
   await flush();
   if (activeAffected) {
     await store.detachDoc();
-    els.editor.value = '';
-    clear(els.preview);
-    clear(els.wikilinkBar);
-    els.wikilinkBar.classList.add('hidden');
-    renderBacklinks();
-    setActive('');
-    updateStatusUi();
+    resetDocView();
   }
   try {
     await moveToTrash(scopePath, kind === 'dir' ? 'folder' : 'file');
@@ -497,8 +711,13 @@ async function handleDelete(scopePath, kind) {
     return;
   }
   removeIndexedPath(scopePath, vault);
+  removeTabsUnder(vault.id, scopePath, kind);
+  navHistory.back = navHistory.back.filter((e) => e.path !== scopePath && !(kind === 'dir' && e.path.startsWith(scopePath + '/')));
+  navHistory.forward = navHistory.forward.filter((e) => e.path !== scopePath && !(kind === 'dir' && e.path.startsWith(scopePath + '/')));
   await refreshTree();
   saveSession();
+  renderTabsNow();
+  updateNavButtons();
   toast('已移到回收站（可在「Vault 与回收站」恢复）');
 }
 
@@ -525,7 +744,7 @@ async function openWikilink(target) {
     await refreshIndex({ vault });
     await refreshTree();
   }
-  await openNote(resolved);
+  await navigate(resolved);
 }
 
 // --- Search --------------------------------------------------------------
@@ -546,14 +765,22 @@ async function loadVault(vault) {
   await loadIndex(vault);
   await refreshIndex({ vault });
   await refreshTree();
-  const s = sessionFor(vault.id);
+  const s = ensureSession(vault.id);
   const savedPath = s.activePath;
-  const savedMode = s.mode;
+  const savedMode = s.mode || (hostSlot === 'workbench_tab' ? 'edit' : 'split');
 
   let target = '';
   if (savedPath) {
     const rel = toVaultRel(savedPath, vault);
     if (rel !== null && rel !== '' && !isInOtherVault(savedPath, vault)) target = savedPath;
+  }
+  if (!target) {
+    const tabs = getTabs(vault.id);
+    const tabWithFile = tabs.find((t) => {
+      const rel = toVaultRel(t.path, vault);
+      return rel !== null && rel !== '' && !isInOtherVault(t.path, vault);
+    });
+    if (tabWithFile) target = tabWithFile.path;
   }
   if (!target) {
     const files = Object.keys((getIndex(vault) || { files: {} }).files).sort();
@@ -565,18 +792,15 @@ async function loadVault(vault) {
   if (target) {
     try {
       await store.loadDoc(target);
+      openTab(vault.id, target);
+      setActiveTab(vault.id, target);
     } catch (err) {
       console.warn('[notes] failed to restore session note', err);
       target = '';
     }
   }
   if (!target) {
-    els.editor.value = '';
-    clear(els.preview);
-    clear(els.wikilinkBar);
-    els.wikilinkBar.classList.add('hidden');
-    renderBacklinks();
-    updateStatusUi();
+    resetDocView();
   } else {
     renderAllEditorUi();
     updateStatusUi();
@@ -584,6 +808,8 @@ async function loadVault(vault) {
   }
   if (savedMode) setMode(savedMode);
   saveSession();
+  renderTabsNow();
+  updateNavButtons();
 }
 
 async function switchVault(vaultId) {
@@ -595,11 +821,11 @@ async function switchVault(vaultId) {
   await flush();
   await saveWorkspaceNow();
   await store.detachDoc();
-  els.editor.value = '';
-  clear(els.preview);
-  clear(els.backlinksList);
-  clear(els.wikilinkBar);
-  els.wikilinkBar.classList.add('hidden');
+  editorStates.clear();
+  navHistory.back = [];
+  navHistory.forward = [];
+  if (editor) editor.setValue('');
+  resetDocView();
   await setActiveVault(vaultId);
   await saveWorkspaceNow();
   await loadVault(activeVault());
@@ -616,7 +842,7 @@ async function ensureWelcomeIfEmpty() {
   try {
     await fs.write(
       toScope('Welcome.md', vault),
-      '# Welcome to Nex Notes\n\n这是一个 **Local-First** 的 Markdown Vault。\n\n- 用 `[[Welcome]]` 这样的双链连接笔记，底部会显示入链\n- 点击顶部 Vault 名字可以查看存储位置、创建/切换 Vault\n- 支持多个 Vault，全部保存在 Nex 数据目录的 `plugin_data/notes/` 下\n- 删除的笔记会进入回收站，可随时恢复\n',
+      '# Welcome to Nex Notes\n\n这是一个 **Local-First** 的 Markdown Vault。\n\n- 用 `[[Welcome]]` 这样的双链连接笔记，底部会显示入链\n- 点击顶部 Vault 名字可以查看存储位置、创建/切换 Vault\n- `⌘P` 快速切换笔记，`⌘⇧F` 全库搜索，`⌘⇧P` 命令面板\n- 删除的笔记会进入回收站，可随时恢复\n',
     );
     await refreshIndex({ vault });
     await refreshTree();
@@ -634,7 +860,7 @@ async function refreshSyncProviders() {
     const btn = h('button', {
       class: 'action-btn',
       text: `↻ ${p.name}`,
-      title: '立即同步这个 Vault',
+      title: '立即同步',
       onclick: async () => {
         btn.disabled = true;
         btn.textContent = 'Syncing…';
@@ -663,6 +889,65 @@ async function refreshAfterExternalChange() {
   await store.checkExternalChange();
   renderAllEditorUi();
   updateStatusUi();
+  if (searchPanel && searchPanel.isOpen()) searchPanel.refresh();
+}
+
+// --- Quick switcher & command palette ------------------------------------
+
+function noteCandidates() {
+  const vault = activeVault();
+  const index = getIndex(vault);
+  const files = index ? Object.keys(index.files) : [];
+  return files
+    .map((rel) => ({ rel, label: stripMd(basename(rel)), path: toScope(rel, vault) }))
+    .sort((a, b) => a.rel.localeCompare(b.rel));
+}
+
+function openQuickSwitcherUi() {
+  if (!editor) return;
+  openQuickSwitcher({
+    notes: noteCandidates(),
+    onPickPath: (path) => { void navigate(path); },
+    onCreate: async (query) => {
+      const dirRel = await currentFolderRel();
+      await handleCreateNote(dirRel, query);
+    },
+  });
+}
+
+function openCommandPaletteUi() {
+  const commands = [
+    { id: 'new-note', title: '新建笔记', hint: '⌘N', run: () => { void createNoteInCurrentFolder(); } },
+    { id: 'quick-switch', title: '快速切换笔记', hint: '⌘P', run: () => openQuickSwitcherUi() },
+    { id: 'search', title: '全库搜索', hint: '⌘⇧F', run: () => searchPanel && searchPanel.toggle() },
+    { id: 'vault', title: '切换 Vault / 查看存储位置', run: () => openVaults() },
+    { id: 'toggle-mode', title: '切换编辑 / 阅读视图', hint: '⌘E', run: () => toggleEditPreview() },
+    { id: 'toggle-sidebar', title: '切换侧栏', hint: '⌘\\', run: () => els.treePane.classList.toggle('hidden') },
+    { id: 'save', title: '立即保存', hint: '⌘S', run: () => { void flush(); } },
+    { id: 'close-tab', title: '关闭当前标签页', hint: '⌘W', run: () => { if (doc.path) void closeTabByPath(doc.path); } },
+    { id: 'back', title: '后退', hint: '⌘[', run: () => { void goBack(); } },
+    { id: 'forward', title: '前进', hint: '⌘]', run: () => { void goForward(); } },
+    {
+      id: 'rename',
+      title: '重命名当前笔记',
+      run: () => { if (doc.path) void handleRename(doc.path, stripMd(basename(doc.path)), 'file'); },
+    },
+    {
+      id: 'copy-path',
+      title: '复制当前笔记路径',
+      run: async () => {
+        if (!doc.path) return;
+        const ok = await copyText(toVaultRel(doc.path) || doc.path);
+        toast(ok ? '已复制路径' : '复制失败');
+      },
+    },
+    {
+      id: 'insert-chat',
+      title: '插入当前笔记到 Chat',
+      run: () => els.insertChatBtn.click(),
+    },
+  ];
+  openCommandPalette({ commands });
 }
 
 // --- Vault modal wiring --------------------------------------------------
@@ -683,10 +968,12 @@ function openVaults() {
     onSwitch: async (id) => switchVault(id),
     onVaultCreated: async () => {
       await store.detachDoc();
+      editorStates.clear();
       await loadVault(activeVault());
     },
     onVaultDeleted: async () => {
       await store.detachDoc();
+      editorStates.clear();
       await loadVault(activeVault());
     },
     onVaultRenamed: async (vaultId, oldDir, newDir) => {
@@ -698,9 +985,12 @@ function openVaults() {
       };
       Object.keys(workspace.sessions).forEach((id) => {
         const s = workspace.sessions[id];
-        if (s && s.activePath) s.activePath = remap(s.activePath);
+        if (!s) return;
+        if (s.activePath) s.activePath = remap(s.activePath);
+        if (Array.isArray(s.tabs)) s.tabs.forEach((t) => { t.path = remap(t.path); });
       });
       await store.detachDoc();
+      editorStates.clear();
       await loadVault(activeVault());
     },
     onTrashRestored: async (path) => {
@@ -711,24 +1001,105 @@ function openVaults() {
   });
 }
 
+// --- Keyboard shortcuts --------------------------------------------------
+
+function isOverlayOpen() {
+  return !!document.querySelector('.modal-backdrop, .palette-backdrop');
+}
+
+function handleGlobalKeydown(e) {
+  const mod = e.metaKey || e.ctrlKey;
+  if (!mod) {
+    if (e.key === 'Escape' && isOverlayOpen()) closeAnyPalette();
+    return;
+  }
+  if (e.defaultPrevented) return;
+  const key = e.key.toLowerCase();
+  if (key === 's') {
+    e.preventDefault();
+    void flush();
+    return;
+  }
+  if (isOverlayOpen()) return;
+  const shift = e.shiftKey;
+  if (key === 'p' && shift) { e.preventDefault(); openCommandPaletteUi(); return; }
+  if (key === 'p') { e.preventDefault(); openQuickSwitcherUi(); return; }
+  if (key === 'f' && shift) { e.preventDefault(); if (searchPanel) searchPanel.toggle(); return; }
+  if (key === 'f') {
+    e.preventDefault();
+    if (editor) { editor.focus(); editor.openSearch(); }
+    return;
+  }
+  if (key === 'n') { e.preventDefault(); void createNoteInCurrentFolder(); return; }
+  if (key === 'w') { e.preventDefault(); if (doc.path) void closeTabByPath(doc.path); return; }
+  if (key === 'e') { e.preventDefault(); toggleEditPreview(); return; }
+  if (key === '\\') { e.preventDefault(); els.treePane.classList.toggle('hidden'); return; }
+  if (key === '[') { e.preventDefault(); void goBack(); return; }
+  if (key === ']') { e.preventDefault(); void goForward(); return; }
+}
+
+const editorKeymap = [
+  { key: 'Mod-s', run: () => { void flush(); return true; } },
+  { key: 'Mod-e', run: () => { toggleEditPreview(); return true; } },
+  { key: 'Mod-p', run: () => { openQuickSwitcherUi(); return true; } },
+  { key: 'Mod-Shift-p', run: () => { openCommandPaletteUi(); return true; } },
+  { key: 'Mod-Shift-f', run: () => { if (searchPanel) searchPanel.toggle(); return true; } },
+  { key: 'Mod-n', run: () => { void createNoteInCurrentFolder(); return true; } },
+  { key: 'Mod-w', run: () => { if (doc.path) void closeTabByPath(doc.path); return true; } },
+  { key: 'Mod-[', run: () => { void goBack(); return true; } },
+  { key: 'Mod-]', run: () => { void goForward(); return true; } },
+];
+
 // --- Boot ----------------------------------------------------------------
 
 async function boot() {
   const hostCtx = await fetchHostContext();
-  if (hostCtx && hostCtx.theme) applyTheme(hostCtx.theme);
+  if (hostCtx && hostCtx.theme) setTheme(hostCtx.theme);
   onHostInit((msg) => {
-    if (msg.theme) applyTheme(msg.theme);
+    if (msg.theme) setTheme(msg.theme);
   });
 
   await loadWorkspace();
   await ensureRegistry();
   await loadTrash();
-  if (hostCtx && hostCtx.slot === 'workbench_tab') setMode('edit');
+  hostSlot = (hostCtx && hostCtx.slot) || 'workbench_tab';
 
   updateVaultChrome();
 
+  editor = createEditor({
+    parent: els.editorHost,
+    initialDoc: '',
+    onChange: handleEditorChange,
+    extraKeymap: editorKeymap,
+    getNotes: () => {
+      const vault = activeVault();
+      return Object.keys((getIndex(vault) || { files: {} }).files).map((rel) => ({
+        label: stripMd(basename(rel)),
+        detail: rel,
+      }));
+    },
+    getTags: () => Object.keys(tagIndex(activeVault())),
+    placeholderText: '# 开始写 Markdown…',
+  });
+  editor.setTheme(currentTheme === 'dark');
+
+  searchPanel = createSearchPanel({
+    els,
+    onOpen: (path, line, col) => { void navigate(path, { line, col }); },
+    onFilesChanged: () => refreshAfterExternalChange(),
+    beforeMutate: async () => {
+      if (doc.conflict) {
+        toast('当前笔记有未解决的冲突，请先在冲突栏处理', 'error');
+        return false;
+      }
+      await flush();
+      return true;
+    },
+    toast,
+  });
+
   initTree({
-    onOpenNote: (scopePath) => { void openNote(scopePath); },
+    onOpenNote: (scopePath) => { void navigate(scopePath); },
     onCreateNote: (dirRel, name) => handleCreateNote(dirRel, name),
     onCreateFolder: (dirRel, name) => handleCreateFolder(dirRel, name),
     onRename: (scopePath, name, kind) => handleRename(scopePath, name, kind),
@@ -742,20 +1113,6 @@ async function boot() {
     onToast: (msg) => toast(msg),
   }, els);
 
-  els.editor.addEventListener('input', () => {
-    setContent(els.editor.value);
-    renderPreview();
-    renderWikilinkBar();
-    scheduleSave();
-  });
-
-  els.editor.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-      e.preventDefault();
-      void flush();
-    }
-  });
-
   els.toggleTreeBtn.addEventListener('click', () => {
     els.treePane.classList.toggle('hidden');
   });
@@ -766,6 +1123,10 @@ async function boot() {
 
   els.vaultBtn.addEventListener('click', openVaults);
   els.vaultManageBtn.addEventListener('click', openVaults);
+  els.quickSwitchBtn.addEventListener('click', openQuickSwitcherUi);
+  els.globalSearchBtn.addEventListener('click', () => searchPanel && searchPanel.toggle());
+  els.navBackBtn.addEventListener('click', () => { void goBack(); });
+  els.navForwardBtn.addEventListener('click', () => { void goForward(); });
 
   els.insertChatBtn.addEventListener('click', async () => {
     if (!doc.path) return;
@@ -776,6 +1137,7 @@ async function boot() {
     insertToChat(text);
   });
 
+  window.addEventListener('keydown', handleGlobalKeydown);
   window.addEventListener('focus', () => { void store.checkExternalChange(); });
   window.addEventListener('beforeunload', () => { void flush(); });
   document.addEventListener('visibilitychange', () => {

@@ -29,7 +29,11 @@ for dir in "$ROOT_DIR"/plugins/*; do
     filename="${id}.nexapp"
   fi
   out="$DIST_DIR/$filename"
-  (cd "$dir" && zip -qr "$out" .)
+  # Exclude dev-only build sources/deps (ui/vendor is the committed bundle).
+  (cd "$dir" && zip -qr "$out" . \
+    -x "node_modules/*" -x "*/node_modules/*" \
+    -x "package-lock.json" \
+    -x "src/*" -x "scripts/*")
   packed_files+=("$filename")
   digest="$(sha256_file "$out" | awk '{print $1}')"
   catalog_entries+=("${dir}/manifest.json|${filename}|${digest}")

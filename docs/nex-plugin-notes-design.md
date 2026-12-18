@@ -1,6 +1,6 @@
 # nex-plugin-notes 重构设计（对齐 Obsidian 体验）
 
-- 状态：**P0 已实现**（含多 Vault 选择器与存储路径展示）；P1/P2 待实现
+- 状态：**P0 ✅、P1 ✅ 已实现**（含多 Vault 选择器、CodeMirror 6 编辑器、markdown-it 阅读视图、全库搜索/替换、多标签页与历史）；P2 待实现
 - 范围：`plugins/nex-plugin-notes`（插件侧），宿主改动另列 backlog
 - 决策：编辑器内核 **CodeMirror 6 + esbuild 预打包**；第一版（P1）必须包含 **完整 Markdown 语法 + 阅读视图排版**、**全库搜索面板（高亮/替换）**、**多标签页 + 前进后退**；宿主能力改动**后置**。
 
@@ -294,15 +294,22 @@ clean ──edit──▶ dirty ──(600ms debounce / Cmd+S / flush)──▶ 
 - [x] 多 Vault 选择器与存储位置展示（见 §11.5）
 - [x] 本地 mock host 测试 harness（`tests/harness/`）+ 浏览器 E2E 验证
 
-### P1 —— 第一版可用编辑器（本次确认的必做范围）
-- [ ] **完整 Markdown 语法 + 阅读视图排版**（§8）
-- [ ] **全库搜索面板（高亮 / 替换）**（§9）
-- [ ] **多标签页 + 前进后退**（§10）
-- [ ] CM6 编辑器替换 textarea（§7：语法高亮、快捷键、列表续行、Tab、括号配对、粘贴、字数统计）
-- [ ] esbuild 构建链路 + `ui/vendor` 产物入库 + CI 校验
-- [ ] 增量索引（§6）——搜索面板与入链的前置条件，顺带把现有入链全库重读换掉
-- [ ] `Cmd+P` 快速切换 + 命令面板（编辑器快捷键体系的载体）
-- [ ] 外部变更检测（focus / 30s 轮询 / 同步后）
+### P1 —— 第一版可用编辑器（本次确认的必做范围）✅ 已实现
+- [x] **完整 Markdown 语法 + 阅读视图排版**（§8）：markdown-it（html:false + URL 白名单）+ task lists + wikilink/tag 自定义 inline 规则 + highlight.js（按需语言）+ 表格/引用/删除线/代码高亮，任务复选框可点击回写源码
+- [x] **全库搜索面板（高亮 / 替换）**（§9）：大小写/全词/正则开关、按文件分组 + 命中高亮、点击跳转到行、全部替换（执行前后 hash 校验、结果写回索引）
+- [x] **多标签页 + 前进后退**（§10）：标签页栏（dirty 圆点 / 关闭 / 新建）、每标签页 EditorState 缓存保留撤销栈、后退/前进栈、会话跨刷新恢复（含每标签页光标位置）
+- [x] CM6 编辑器替换 textarea（§7）：Markdown 语法高亮 + HighlightStyle、wikilink/tag 装饰、`[[` 笔记名 / `#` 标签自动补全、列表续行（markdownKeymap）、Tab 缩进、括号配对、URL 粘贴转 Markdown、Mod+B/I/K/Enter 格式快捷键、行内查找（⌘F，CM6 search）
+- [x] esbuild 构建链路：`package.json` + `scripts/build.mjs` → `ui/vendor/notes-lib.js`（产物入库；`scripts/pack.sh` 排除 `node_modules/src/scripts/package-lock.json`；CI 增加 `npm ci && npm run build && git diff --exit-code -- ui/vendor` 校验）
+- [x] 增量索引（§6）——已在 P0 落地（`notes.index.<vaultId>.v1`，哈希增量）
+- [x] `Cmd+P` 快速切换 + `Cmd+Shift+P` 命令面板（`⌘P` 支持「新建笔记」、命令面板含 12+ 命令）
+- [x] 外部变更检测（focus / 30s 轮询 / 同步后）——已在 P0 落地
+
+**P1 实现备注**
+
+- 编辑器封装：`ui/js/editor.js`（CM6 装配、主题 Compartment、装饰插件、补全源、格式化命令、状态存取）；阅读视图：`ui/js/preview.js`；标签页：`ui/js/tabs.js`；搜索面板：`ui/js/search-panel.js`；快速切换/命令面板：`ui/js/palette.js`。
+- 快捷键：`⌘S` 保存、`⌘P` 快速切换、`⌘⇧P` 命令面板、`⌘⇧F` 全库搜索、`⌘F` 文内查找、`⌘N` 新建笔记、`⌘W` 关闭标签页、`⌘E` 切换编辑/阅读、`⌘\` 侧栏、`⌘[` / `⌘]` 后退/前进、`⌘B/I/K/⏎` 加粗/斜体/链接/行内代码。
+- 依赖：`@codemirror/{state,view,commands,language,lang-markdown,search,autocomplete}`、`@lezer/highlight`、`markdown-it`、`markdown-it-task-lists`、`highlight.js`（精简语言集）、`esbuild`。vendor bundle ≈ 830KB（gzip ≈ 290KB）。
+- 尚未包含（按设计属于 P2）：outline/标签面板、frontmatter 属性编辑、Live Preview 行内揭示源码、KaTeX/Mermaid、图谱、导出。
 
 ### P2 —— Obsidian 感（延期，不在本版）
 - [ ] Live Preview 行内装饰 + 源码揭示（§7.4）

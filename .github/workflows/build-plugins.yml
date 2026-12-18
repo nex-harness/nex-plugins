@@ -26,6 +26,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: plugins/nex-plugin-notes/package-lock.json
+
+      - name: Verify notes vendor bundle is up to date
+        working-directory: plugins/nex-plugin-notes
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          git diff --exit-code -- ui/vendor
+
       - name: Resolve artifact suffix and release mode
         id: meta
         env:
