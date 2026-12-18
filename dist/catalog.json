@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated_at": 1797615108,
+  "generated_at": 1797615229,
   "plugins": [
     {
       "id": "nex-plugin-deepseek",
@@ -57,7 +57,7 @@
     {
       "id": "nex-plugin-notes",
       "name": "Notes",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "description": "Local-First Markdown workspace with multiple vaults, [[wikilinks]], backlinks, and pluggable sync providers.",
       "icon": "book-open",
       "runtime": "js",
@@ -82,7 +82,7 @@
         "description": "Local-First Markdown knowledge base with vaults, wikilinks & sync"
       },
       "filename": "nex-plugin-notes.nexapp",
-      "sha256": "0835c6d0c01792e0b01653810ff89e2a72930001e4f106a63d86720fc539f7ad",
+      "sha256": "540b79005c4fd5a8b0fc417b0a228081d6abd23285ede130bd9c14e21ce9b632",
       "official": true,
       "author": "Nex Official"
     },

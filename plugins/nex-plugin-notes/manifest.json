@@ -1,7 +1,7 @@
 {
   "id": "nex-plugin-notes",
   "name": "Notes",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Local-First Markdown workspace with multiple vaults, [[wikilinks]], backlinks, and pluggable sync providers.",
   "icon": "book-open",
   "runtime": "js",

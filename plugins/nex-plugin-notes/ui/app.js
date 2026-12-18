@@ -68,6 +68,7 @@ import {
 } from './js/tabs.js';
 import { closeAnyPalette, openCommandPalette, openQuickSwitcher } from './js/palette.js';
 import { createSearchPanel } from './js/search-panel.js';
+import { initSidePanel, refreshSidePanel, toggleSidePanel } from './js/side-panel.js';
 
 const els = {
   treePane: document.getElementById('tree-pane'),
@@ -109,6 +110,10 @@ const els = {
   syncArea: document.getElementById('sync-area'),
   modeGroup: document.getElementById('mode-group'),
   toastContainer: document.getElementById('toast-container'),
+  panelToggleBtn: document.getElementById('panel-toggle-btn'),
+  sidePanel: document.getElementById('side-panel'),
+  sidePanelTabs: document.getElementById('side-panel-tabs'),
+  sidePanelBody: document.getElementById('side-panel-body'),
 };
 
 let rawTree = [];
@@ -218,7 +223,7 @@ function renderPreview() {
   els.preview.querySelectorAll('[data-wikilink]').forEach((a) => {
     a.addEventListener('click', (ev) => {
       ev.preventDefault();
-      void openWikilink(a.getAttribute('data-wikilink'));
+      void openWikilink(a.getAttribute('data-wikilink'), a.getAttribute('data-wikilink-heading') || '');
     });
   });
   els.preview.querySelectorAll('input.task-list-item-checkbox').forEach((box, idx) => {
@@ -256,7 +261,7 @@ function renderWikilinkBar() {
       class: `wikilink-chip${resolved ? '' : ' unresolved'}`,
       text: `[[${link.target}]]`,
       title: resolved ? resolved : '未创建 — 点击创建',
-      onclick: () => { void openWikilink(link.target); },
+      onclick: () => { void openWikilink(link.target, link.heading || ''); },
     }));
   });
 }
@@ -326,11 +331,17 @@ function syncEditorWithDoc({ focus = false } = {}) {
   if (focus) editor.focus();
 }
 
+let sidePanelTimer = null;
 function handleEditorChange(text) {
   setContent(text);
   renderPreview();
   renderWikilinkBar();
   scheduleSave();
+  if (sidePanelTimer) clearTimeout(sidePanelTimer);
+  sidePanelTimer = setTimeout(() => {
+    sidePanelTimer = null;
+    refreshSidePanel();
+  }, 300);
 }
 
 // --- Save status / conflict UI ------------------------------------------
@@ -370,6 +381,7 @@ store.on('loaded', () => {
   renderAllEditorUi();
   updateStatusUi();
   setActive(doc.path);
+  refreshSidePanel();
 });
 store.on('change', () => {
   els.wordCount.textContent = doc.path ? `${countWords(doc.content)} 字` : '';
@@ -377,6 +389,7 @@ store.on('change', () => {
 store.on('saved', () => {
   renderBacklinks();
   renderWikilinkBar();
+  refreshSidePanel();
 });
 store.on('info', (info) => {
   if (info && info.message) toast(info.message, 'info', 4200);
@@ -723,7 +736,7 @@ async function handleDelete(scopePath, kind) {
 
 // --- Wikilink navigation -------------------------------------------------
 
-async function openWikilink(target) {
+async function openWikilink(target, heading = '') {
   const vault = activeVault();
   let resolved = resolveWikilink(target, doc.path);
   if (!resolved) {
@@ -745,6 +758,15 @@ async function openWikilink(target) {
     await refreshTree();
   }
   await navigate(resolved);
+  if (heading && editor) {
+    const hit = parseNote(doc.content).headings.find(
+      (hd) => hd.text.trim().toLowerCase() === String(heading).trim().toLowerCase(),
+    );
+    if (hit) {
+      if (currentMode === 'preview') setMode('split');
+      editor.setCursor(hit.line, 0);
+    }
+  }
 }
 
 // --- Search --------------------------------------------------------------
@@ -889,6 +911,7 @@ async function refreshAfterExternalChange() {
   await store.checkExternalChange();
   renderAllEditorUi();
   updateStatusUi();
+  refreshSidePanel();
   if (searchPanel && searchPanel.isOpen()) searchPanel.refresh();
 }
 
@@ -945,6 +968,25 @@ function openCommandPaletteUi() {
       id: 'insert-chat',
       title: '插入当前笔记到 Chat',
       run: () => els.insertChatBtn.click(),
+    },
+    { id: 'toggle-panel', title: '切换右侧面板（大纲 / 链接 / 标签 / 属性）', run: () => toggleSidePanel() },
+    {
+      id: 'copy-markdown',
+      title: '复制当前笔记 Markdown',
+      run: async () => {
+        if (!doc.path) return;
+        const ok = await copyText(doc.content);
+        toast(ok ? '已复制 Markdown' : '复制失败');
+      },
+    },
+    {
+      id: 'copy-html',
+      title: '复制当前笔记 HTML',
+      run: async () => {
+        if (!doc.path) return;
+        const ok = await copyText(renderMarkdown(doc.content));
+        toast(ok ? '已复制 HTML' : '复制失败');
+      },
     },
   ];
   openCommandPalette({ commands });
@@ -1097,6 +1139,21 @@ async function boot() {
     },
     toast,
   });
+
+  initSidePanel({
+    getDoc: () => ({ path: doc.path, content: doc.content }),
+    resolve: (target) => resolveWikilink(target, doc.path),
+    toScopePath: (rel) => toScope(rel, activeVault()),
+    onJumpLine: (line) => {
+      if (!editor) return;
+      if (currentMode === 'preview') setMode('split');
+      editor.setCursor(line, 0);
+    },
+    onOpenNote: (scopePath) => { void navigate(scopePath); },
+    onOpenWikilink: (target, heading) => { void openWikilink(target, heading); },
+    onEditContent: (next) => { if (editor) editor.setValue(next); },
+    toast,
+  }, els);
 
   initTree({
     onOpenNote: (scopePath) => { void navigate(scopePath); },

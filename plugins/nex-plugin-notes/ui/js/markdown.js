@@ -151,3 +151,48 @@ export function countWords(text) {
   const words = (body.replace(/[\u4e00-\u9fff]/g, ' ').match(/[A-Za-z0-9_']+/g) || []).length;
   return cjk + words;
 }
+
+// --- Frontmatter writing ---------------------------------------------------
+
+function yamlScalar(value) {
+  const str = String(value === null || value === undefined ? '' : value);
+  if (str === '') return '';
+  if (/^[A-Za-z0-9_][\w .\-/]*$/.test(str) && !/^(true|false|null|yes|no|\d+(\.\d+)?)$/i.test(str)) {
+    return str;
+  }
+  return JSON.stringify(str);
+}
+
+/** Build a simple YAML frontmatter block from a flat key/value object. */
+export function buildFrontmatter(data) {
+  const lines = ['---'];
+  Object.keys(data || {}).forEach((key) => {
+    const value = data[key];
+    if (value === null || value === undefined || value === '') return;
+    if (Array.isArray(value)) {
+      const items = value.map((v) => String(v || '').trim()).filter(Boolean);
+      if (!items.length) return;
+      lines.push(`${key}:`);
+      items.forEach((item) => lines.push(`  - ${yamlScalar(item)}`));
+    } else {
+      lines.push(`${key}: ${yamlScalar(value)}`);
+    }
+  });
+  lines.push('---');
+  return lines.join('\n');
+}
+
+/** Replace (or insert) the frontmatter block of a note, returning new content. */
+export function replaceFrontmatter(content, data) {
+  const text = String(content || '');
+  const lines = text.split('\n');
+  const fm = parseFrontmatter(lines);
+  const hasContent = Object.keys(data || {}).some((k) => {
+    const v = data[k];
+    return Array.isArray(v) ? v.length > 0 : v !== null && v !== undefined && v !== '';
+  });
+  const bodyLines = fm.end >= 0 ? lines.slice(fm.end + 1) : lines;
+  const body = bodyLines.join('\n').replace(/^\n+/, '');
+  if (!hasContent) return body;
+  return `${buildFrontmatter(data)}\n\n${body}`;
+}

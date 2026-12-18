@@ -59,7 +59,8 @@ md.renderer.rules.wikilink = (tokens, idx) => {
   const { inner } = tokens[idx].meta;
   const parsed = parseWikilinkInner(inner);
   const label = parsed.alias || (parsed.target + (parsed.heading ? '#' + parsed.heading : ''));
-  return `<a href="#" class="wikilink-inline" data-wikilink="${escapeAttr(parsed.target)}">[[${escapeAttr(label)}]]</a>`;
+  const headingAttr = parsed.heading ? ` data-wikilink-heading="${escapeAttr(parsed.heading)}"` : '';
+  return `<a href="#" class="wikilink-inline" data-wikilink="${escapeAttr(parsed.target)}"${headingAttr}>[[${escapeAttr(label)}]]</a>`;
 };
 
 // --- #tag inline rule ----------------------------------------------------
@@ -85,6 +86,82 @@ md.renderer.rules.tag = (tokens, idx) => {
   const { name } = tokens[idx].meta;
   return `<span class="inline-tag">#${escapeAttr(name)}</span>`;
 };
+
+// --- ==highlight== inline rule --------------------------------------------
+md.inline.ruler.before('emphasis', 'mark', (state, silent) => {
+  const src = state.src;
+  const pos = state.pos;
+  if (src.charCodeAt(pos) !== 0x3d || src.charCodeAt(pos + 1) !== 0x3d) return false;
+  const slice = src.slice(pos, state.posMax);
+  const match = /^==([^=\n]+)==/.exec(slice);
+  if (!match) return false;
+  const end = pos + match[0].length;
+  if (silent) {
+    state.pos = end;
+    return true;
+  }
+  state.push('mark_open', 'mark', 1);
+  const oldMax = state.posMax;
+  state.pos = pos + 2;
+  state.posMax = pos + 2 + match[1].length;
+  state.md.inline.tokenize(state);
+  state.posMax = oldMax;
+  state.push('mark_close', 'mark', -1);
+  state.pos = end;
+  return true;
+});
+
+// --- > [!note] callouts ----------------------------------------------------
+md.core.ruler.after('inline', 'callouts', (state) => {
+  const tokens = state.tokens;
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type !== 'blockquote_open') continue;
+    const paraOpen = tokens[i + 1];
+    const inline = tokens[i + 2];
+    if (!paraOpen || paraOpen.type !== 'paragraph_open' || !inline || inline.type !== 'inline') continue;
+    const firstLine = (inline.content.split('\n')[0] || '').trim();
+    const m = /^\[!([A-Za-z0-9_-]+)\][+-]?\s*(.*)$/.exec(firstLine);
+    if (!m) continue;
+    const type = m[1].toLowerCase();
+    const title = (m[2] || m[1]).trim();
+    tokens[i].attrJoin('class', 'callout');
+    tokens[i].attrJoin('class', `callout-${type}`);
+
+    const titleToken = new state.Token('callout_title', 'div', 0);
+    titleToken.block = true;
+    titleToken.content = title;
+
+    const children = inline.children || [];
+    let removedMarker = false;
+    const next = [];
+    for (const child of children) {
+      if (!removedMarker && child.type === 'text' && child.content.trimStart().startsWith('[!')) {
+        removedMarker = true;
+        const nl = child.content.indexOf('\n');
+        if (nl >= 0 && child.content.slice(nl + 1).trim()) {
+          next.push({ ...child, content: child.content.slice(nl + 1) });
+        }
+        continue;
+      }
+      if (removedMarker && child.type === 'softbreak' && next.length === 0) continue;
+      next.push(child);
+    }
+    if (!removedMarker) continue; // marker wasn't in a plain text token; leave as normal quote
+    inline.children = next;
+
+    if (next.length === 0) {
+      // Only the marker line: drop the empty paragraph, keep the title.
+      tokens.splice(i + 1, 3, titleToken);
+      i += 1;
+    } else {
+      tokens.splice(i + 1, 0, titleToken);
+      i += 1;
+    }
+  }
+});
+
+md.renderer.rules.callout_title = (tokens, idx) =>
+  `<div class="callout-title">${escapeAttr(tokens[idx].content)}</div>\n`;
 
 // --- links / images ------------------------------------------------------
 const defaultLinkOpen = md.renderer.rules.link_open;

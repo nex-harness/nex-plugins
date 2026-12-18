@@ -1,6 +1,6 @@
 # nex-plugin-notes 重构设计（对齐 Obsidian 体验）
 
-- 状态：**P0 ✅、P1 ✅ 已实现**（含多 Vault 选择器、CodeMirror 6 编辑器、markdown-it 阅读视图、全库搜索/替换、多标签页与历史）；P2 待实现
+- 状态：**P0 ✅、P1 ✅、P2 部分 ✅**（多 Vault 选择器、CodeMirror 6 编辑器、markdown-it 阅读视图、全库搜索/替换、多标签页与历史、右侧检查器面板与 frontmatter 属性编辑、callout/`==高亮==`、alias 与 heading 链接、导出复制）；P2 其余见 §12
 - 范围：`plugins/nex-plugin-notes`（插件侧），宿主改动另列 backlog
 - 决策：编辑器内核 **CodeMirror 6 + esbuild 预打包**；第一版（P1）必须包含 **完整 Markdown 语法 + 阅读视图排版**、**全库搜索面板（高亮/替换）**、**多标签页 + 前进后退**；宿主能力改动**后置**。
 
@@ -311,13 +311,24 @@ clean ──edit──▶ dirty ──(600ms debounce / Cmd+S / flush)──▶ 
 - 依赖：`@codemirror/{state,view,commands,language,lang-markdown,search,autocomplete}`、`@lezer/highlight`、`markdown-it`、`markdown-it-task-lists`、`highlight.js`（精简语言集）、`esbuild`。vendor bundle ≈ 830KB（gzip ≈ 290KB）。
 - 尚未包含（按设计属于 P2）：outline/标签面板、frontmatter 属性编辑、Live Preview 行内揭示源码、KaTeX/Mermaid、图谱、导出。
 
-### P2 —— Obsidian 感（延期，不在本版）
+### P2 —— Obsidian 感
+
+**已完成（P2-1）**
+- [x] 右侧检查器面板（`▤` 按钮 / 命令面板切换，开关与选中 tab 持久化）：
+  - 大纲：当前笔记标题树，按层级缩进，点击跳转到编辑区对应行
+  - 链接：出链（解析状态）/ 入链 / 未链接提及（扫描正文提到标题但未建链的笔记）
+  - 标签：按使用量排序的标签列表，展开显示带该标签的笔记
+  - 属性：frontmatter 编辑（title / aliases / tags 可写回 YAML，其他字段只读展示）
+- [x] alias 链接解析（`[[alias]]` → 目标笔记）与 `[[note#heading]]` 标题跳转
+- [x] `> [!note]` 等 callout（tip/success/warning/danger/example…）与 `==高亮==`
+- [x] 导出：命令面板「复制当前笔记 Markdown / HTML」
+
+**待办（P2-2）**
 - [ ] Live Preview 行内装饰 + 源码揭示（§7.4）
-- [ ] 大纲面板、出链/入链/未链接提及面板、标签面板
-- [ ] frontmatter 属性编辑、alias 与 heading 链接、表格编辑、callout、KaTeX、Mermaid、`==高亮==`
+- [ ] 表格编辑、KaTeX、Mermaid
 - [ ] 图谱视图、收藏/最近、拖拽移动、多选批量
-- [ ] 导出（复制 HTML / Markdown；下载待宿主 `allow-downloads`）
-- [ ] 同步后自动 reindex 与冲突 UI 复用
+- [ ] 导出下载文件（待宿主 `allow-downloads`）
+- [ ] sync 自动 reindex 定时器与冲突 UI 复用
 
 ---
 

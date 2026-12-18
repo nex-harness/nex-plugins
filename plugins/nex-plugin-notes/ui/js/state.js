@@ -69,6 +69,12 @@ function normalizeWorkspace(raw) {
         if (Array.isArray(list)) next.ui.collapsed[vaultId] = list.map(String);
       });
     }
+    if (raw.ui.sidePanel && typeof raw.ui.sidePanel === 'object') {
+      next.ui.sidePanel = {
+        open: !!raw.ui.sidePanel.open,
+        tab: typeof raw.ui.sidePanel.tab === 'string' ? raw.ui.sidePanel.tab : 'outline',
+      };
+    }
   }
   if (raw.sessions && typeof raw.sessions === 'object') {
     Object.keys(raw.sessions).forEach((vaultId) => {
