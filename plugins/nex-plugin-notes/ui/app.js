@@ -69,6 +69,16 @@ import {
 import { closeAnyPalette, openCommandPalette, openQuickSwitcher } from './js/palette.js';
 import { createSearchPanel } from './js/search-panel.js';
 import { initSidePanel, refreshSidePanel, toggleSidePanel } from './js/side-panel.js';
+import {
+  forgetPath,
+  getFavoritePaths,
+  getRecentPaths,
+  isFavorite,
+  loadCollections,
+  toggleFavorite,
+  touchRecent,
+} from './js/collections.js';
+import { openGraphView } from './js/graph-view.js';
 
 const els = {
   treePane: document.getElementById('tree-pane'),
@@ -462,6 +472,7 @@ async function openNote(scopePath, { line, col, recordHistory = false } = {}) {
   }
   openTab(vault.id, doc.path);
   setActiveTab(vault.id, doc.path);
+  touchRecent(doc.path);
   if (line) editor.setCursor(line, col || 0);
   setActive(doc.path);
   saveSession();
@@ -577,7 +588,6 @@ async function handleCreateFolder(dirRel, name) {
 }
 
 async function handleRename(scopePath, newName, kind) {
-  const vault = activeVault();
   if (doc.conflict) {
     toast('当前笔记有未解决的冲突，请先在冲突栏处理', 'error');
     return;
@@ -586,11 +596,30 @@ async function handleRename(scopePath, newName, kind) {
   let targetName = sanitizeFileName(newName);
   if (kind !== 'dir' && !/\.md$/i.test(targetName)) targetName += '.md';
   const newPath = joinPath(dirname(scopePath), targetName);
+  await runRenameOrMove(scopePath, newPath, kind, '重命名');
+}
+
+async function handleMove(scopePath, targetDirRel, kind) {
+  if (doc.conflict) {
+    toast('当前笔记有未解决的冲突，请先在冲突栏处理', 'error');
+    return;
+  }
+  await flush();
+  const newPath = toScope(joinPath(targetDirRel, basename(scopePath)));
+  if (kind === 'dir' && (newPath === scopePath || newPath.startsWith(scopePath + '/'))) {
+    toast('不能移动到自身或其子目录', 'error');
+    return;
+  }
+  await runRenameOrMove(scopePath, newPath, kind, '移动');
+}
+
+async function runRenameOrMove(scopePath, newPath, kind, verb) {
+  const vault = activeVault();
   if (newPath === scopePath) return;
   let files = [];
   try { files = await fs.scanFiles(); } catch (_) { files = []; }
   if (files.some((f) => normalizePath(f.path).toLowerCase() === newPath.toLowerCase())) {
-    toast('目标名称已存在', 'error');
+    toast('目标位置已存在同名项目', 'error');
     return;
   }
 
@@ -601,7 +630,7 @@ async function handleRename(scopePath, newName, kind) {
     console.warn('[notes] link rewrite planning failed', err);
   }
   if (!changes.length) {
-    await applyRename(scopePath, newPath, kind, changes, vault);
+    await applyRename(scopePath, newPath, kind, changes, vault, verb);
     return;
   }
 
@@ -619,10 +648,10 @@ async function handleRename(scopePath, newName, kind) {
       h('button', { class: 'btn', text: '取消', onclick: closeModal }),
       h('button', {
         class: 'btn primary-btn',
-        text: '重命名并更新引用',
+        text: `${verb}并更新引用`,
         onclick: async () => {
           closeModal();
-          await applyRename(scopePath, newPath, kind, changes, vault);
+          await applyRename(scopePath, newPath, kind, changes, vault, verb);
         },
       }),
     ],
@@ -639,7 +668,7 @@ function remapNavHistory(oldPath, newPath, kind) {
   navHistory.forward.forEach((e) => { e.path = remap(e.path); });
 }
 
-async function applyRename(scopePath, newPath, kind, changes, vault) {
+async function applyRename(scopePath, newPath, kind, changes, vault, verb = '重命名') {
   const activeAffected =
     doc.path === scopePath ||
     (kind === 'dir' && doc.path.startsWith(scopePath + '/')) ||
@@ -702,7 +731,7 @@ async function applyRename(scopePath, newPath, kind, changes, vault) {
   }
   saveSession();
   renderTabsNow();
-  toast(kind === 'dir' ? '文件夹已重命名' : '笔记已重命名');
+  toast(`${kind === 'dir' ? '文件夹' : '笔记'}已${verb}`);
 }
 
 async function handleDelete(scopePath, kind) {
@@ -724,6 +753,7 @@ async function handleDelete(scopePath, kind) {
     return;
   }
   removeIndexedPath(scopePath, vault);
+  forgetPath(scopePath, kind === 'dir');
   removeTabsUnder(vault.id, scopePath, kind);
   navHistory.back = navHistory.back.filter((e) => e.path !== scopePath && !(kind === 'dir' && e.path.startsWith(scopePath + '/')));
   navHistory.forward = navHistory.forward.filter((e) => e.path !== scopePath && !(kind === 'dir' && e.path.startsWith(scopePath + '/')));
@@ -921,8 +951,18 @@ function noteCandidates() {
   const vault = activeVault();
   const index = getIndex(vault);
   const files = index ? Object.keys(index.files) : [];
+  const recent = getRecentPaths();
   return files
-    .map((rel) => ({ rel, label: stripMd(basename(rel)), path: toScope(rel, vault) }))
+    .map((rel) => {
+      const path = toScope(rel, vault);
+      return {
+        rel,
+        label: stripMd(basename(rel)),
+        path,
+        favorite: isFavorite(path),
+        recentIndex: recent.indexOf(path),
+      };
+    })
     .sort((a, b) => a.rel.localeCompare(b.rel));
 }
 
@@ -968,6 +1008,20 @@ function openCommandPaletteUi() {
       id: 'insert-chat',
       title: '插入当前笔记到 Chat',
       run: () => els.insertChatBtn.click(),
+    },
+    {
+      id: 'favorite',
+      title: doc.path && isFavorite(doc.path) ? '取消收藏当前笔记' : '收藏当前笔记',
+      run: async () => {
+        if (!doc.path) return;
+        const fav = await toggleFavorite(doc.path);
+        toast(fav ? '已收藏' : '已取消收藏');
+      },
+    },
+    {
+      id: 'graph',
+      title: '打开图谱视图',
+      run: () => openGraphView({ onOpenPath: (path) => { void navigate(path); }, toast }),
     },
     { id: 'toggle-panel', title: '切换右侧面板（大纲 / 链接 / 标签 / 属性）', run: () => toggleSidePanel() },
     {
@@ -1104,6 +1158,7 @@ async function boot() {
   await loadWorkspace();
   await ensureRegistry();
   await loadTrash();
+  await loadCollections();
   hostSlot = (hostCtx && hostCtx.slot) || 'workbench_tab';
 
   updateVaultChrome();
@@ -1162,6 +1217,12 @@ async function boot() {
     onRename: (scopePath, name, kind) => handleRename(scopePath, name, kind),
     onDelete: (scopePath, kind) => handleDelete(scopePath, kind),
     onSearch: (query) => searchInVault(query),
+    onMove: (scopePath, targetDirRel, kind) => handleMove(scopePath, targetDirRel, kind),
+    isFavorite: (scopePath) => isFavorite(scopePath),
+    onToggleFavorite: async (scopePath) => {
+      const fav = await toggleFavorite(scopePath);
+      toast(fav ? '已收藏' : '已取消收藏');
+    },
     onCollapsedChange: (list) => {
       const vault = activeVault();
       workspace.ui.collapsed[vault.id] = list;

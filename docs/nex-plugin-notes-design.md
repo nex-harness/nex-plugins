@@ -1,6 +1,6 @@
 # nex-plugin-notes 重构设计（对齐 Obsidian 体验）
 
-- 状态：**P0 ✅、P1 ✅、P2 部分 ✅**（多 Vault 选择器、CodeMirror 6 编辑器、markdown-it 阅读视图、全库搜索/替换、多标签页与历史、右侧检查器面板与 frontmatter 属性编辑、callout/`==高亮==`、alias 与 heading 链接、导出复制）；P2 其余见 §12
+- 状态：**P0 ✅、P1 ✅、P2 ✅（核心项）**；剩余可选项见 §12（KaTeX/Mermaid、表格编辑、多选批量、导出下载、sync 定时器）
 - 范围：`plugins/nex-plugin-notes`（插件侧），宿主改动另列 backlog
 - 决策：编辑器内核 **CodeMirror 6 + esbuild 预打包**；第一版（P1）必须包含 **完整 Markdown 语法 + 阅读视图排版**、**全库搜索面板（高亮/替换）**、**多标签页 + 前进后退**；宿主能力改动**后置**。
 
@@ -313,7 +313,7 @@ clean ──edit──▶ dirty ──(600ms debounce / Cmd+S / flush)──▶ 
 
 ### P2 —— Obsidian 感
 
-**已完成（P2-1）**
+**已完成（P2-1 / P2-2）**
 - [x] 右侧检查器面板（`▤` 按钮 / 命令面板切换，开关与选中 tab 持久化）：
   - 大纲：当前笔记标题树，按层级缩进，点击跳转到编辑区对应行
   - 链接：出链（解析状态）/ 入链 / 未链接提及（扫描正文提到标题但未建链的笔记）
@@ -322,13 +322,16 @@ clean ──edit──▶ dirty ──(600ms debounce / Cmd+S / flush)──▶ 
 - [x] alias 链接解析（`[[alias]]` → 目标笔记）与 `[[note#heading]]` 标题跳转
 - [x] `> [!note]` 等 callout（tip/success/warning/danger/example…）与 `==高亮==`
 - [x] 导出：命令面板「复制当前笔记 Markdown / HTML」
+- [x] Live Preview-lite：非光标行隐藏 `** __ ~~ == \`` 标记并保留对应样式（加粗/斜体/标题由 HighlightStyle 生效），`==高亮==` / `~~删除线~~` 行内渲染，任务复选框为可点击 widget 直接回写源码，光标所在行自动揭示源码
+- [x] 收藏 / 最近：树右键「收藏」、命令面板「收藏/取消收藏当前笔记」、快速切换空查询按 收藏 → 最近 → 其余排序，命中时收藏/最近加权（`notes.recent.v1` / `notes.favorites.v1`）
+- [x] 图谱视图：命令面板「打开图谱视图」，力导向布局 Canvas 渲染（节点大小=度数，点击节点打开对应笔记）
+- [x] 树拖拽移动：文件/文件夹拖到目标文件夹（或拖到空白处移到根目录），复用 wikilink 改写流程与标签页/历史/会话路径重映射
 
-**待办（P2-2）**
-- [ ] Live Preview 行内装饰 + 源码揭示（§7.4）
-- [ ] 表格编辑、KaTeX、Mermaid
-- [ ] 图谱视图、收藏/最近、拖拽移动、多选批量
+**可选待办（P2 剩余）**
+- [ ] 表格编辑辅助、KaTeX、Mermaid（需要额外 vendor 体积，Mermaid 体积较大）
+- [ ] 树多选批量操作（批量移动/删除）
 - [ ] 导出下载文件（待宿主 `allow-downloads`）
-- [ ] sync 自动 reindex 定时器与冲突 UI 复用
+- [ ] sync 自动 reindex 定时器（当前：focus / 30s 轮询 / 手动同步后触发）
 
 ---
 

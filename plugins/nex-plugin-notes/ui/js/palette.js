@@ -113,23 +113,42 @@ export function closeAnyPalette() {
   closePalette();
 }
 
-/** notes: [{ rel, path }] (vault-relative rel, scope path). */
+/** notes: [{ rel, label, path, favorite, recentIndex }] (vault-relative rel, scope path). */
 export function openQuickSwitcher({ notes, onPickPath, onCreate }) {
   openPalette({
     title: '快速切换笔记',
     placeholder: '输入笔记名或路径…',
     emptyText: '没有匹配的笔记，按 Enter 新建',
     getItems: (query) => {
+      const toItem = (note) => ({
+        label: (note.favorite ? '★ ' : '') + (note.label || note.rel),
+        detail: note.rel,
+        hint: note.favorite ? '收藏' : note.recentIndex >= 0 ? '最近' : '',
+        action: () => onPickPath(note.path),
+      });
+
+      if (!query) {
+        const ordered = notes.slice().sort((a, b) => {
+          if (a.favorite !== b.favorite) return a.favorite ? -1 : 1;
+          const ra = a.recentIndex < 0 ? 999 : a.recentIndex;
+          const rb = b.recentIndex < 0 ? 999 : b.recentIndex;
+          if (ra !== rb) return ra - rb;
+          return a.rel.localeCompare(b.rel);
+        });
+        return ordered.map(toItem);
+      }
+
       const scored = notes
-        .map((note) => ({ note, score: Math.max(fuzzyScore(query, note.rel), fuzzyScore(query, note.label || '')) }))
+        .map((note) => {
+          let score = Math.max(fuzzyScore(query, note.rel), fuzzyScore(query, note.label || ''));
+          if (score > 0 && note.favorite) score += 2;
+          if (score > 0 && note.recentIndex >= 0) score += 0.5;
+          return { note, score };
+        })
         .filter((entry) => entry.score > 0)
         .sort((a, b) => b.score - a.score)
-        .map(({ note }) => ({
-          label: note.label || note.rel,
-          detail: note.rel,
-          action: () => onPickPath(note.path),
-        }));
-      if (query && onCreate) {
+        .map(({ note }) => toItem(note));
+      if (onCreate) {
         scored.unshift({
           label: `＋ 新建笔记「${query}」`,
           detail: '在当前文件夹创建',

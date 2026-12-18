@@ -17,6 +17,9 @@ let cfg = {
   onRename: async () => {},
   onDelete: async () => {},
   onSearch: async () => [],
+  onMove: async () => {},
+  isFavorite: () => false,
+  onToggleFavorite: async () => {},
 };
 
 let els = {};
@@ -34,6 +37,19 @@ export function initTree(options, elements) {
 
   els.newNoteBtn.addEventListener('click', () => promptNew('note', ''));
   els.newFolderBtn.addEventListener('click', () => promptNew('folder', ''));
+
+  // Dropping on empty tree space moves to the vault root.
+  els.treeList.addEventListener('dragover', (e) => {
+    if (e.target === els.treeList) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+    }
+  });
+  els.treeList.addEventListener('drop', async (e) => {
+    if (e.target !== els.treeList) return;
+    e.preventDefault();
+    await handleDrop(e, '');
+  });
 
   els.searchInput.addEventListener('input', () => {
     searchQuery = els.searchInput.value.trim();
@@ -152,7 +168,43 @@ function buildRow({ kind, rel, scopePath, name, depth, hasChildren, isOpen }) {
     e.preventDefault();
     openRowMenu(kind, rel, scopePath, e.clientX, e.clientY);
   });
+
+  row.draggable = true;
+  row.addEventListener('dragstart', (e) => {
+    e.stopPropagation();
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', JSON.stringify({ kind, rel, scopePath }));
+    row.classList.add('dragging');
+  });
+  row.addEventListener('dragend', () => row.classList.remove('dragging'));
+  if (kind === 'dir') {
+    row.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = 'move';
+      row.classList.add('drop-target');
+    });
+    row.addEventListener('dragleave', () => row.classList.remove('drop-target'));
+    row.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      row.classList.remove('drop-target');
+      await handleDrop(e, rel);
+    });
+  }
   return row;
+}
+
+async function handleDrop(e, targetDirRel) {
+  let payload = null;
+  try {
+    payload = JSON.parse(e.dataTransfer.getData('text/plain') || 'null');
+  } catch (_) {
+    payload = null;
+  }
+  if (!payload || !payload.scopePath) return;
+  if (payload.kind === 'dir' && (targetDirRel === payload.rel || targetDirRel.startsWith(payload.rel + '/'))) return;
+  await cfg.onMove(payload.scopePath, targetDirRel, payload.kind);
 }
 
 function openRowMenu(kind, rel, scopePath, x, y) {
@@ -164,7 +216,11 @@ function openRowMenu(kind, rel, scopePath, x, y) {
           { label: '新建文件夹', onSelect: () => promptNew('folder', dirRel) },
           '-',
         ]
-      : [{ label: '打开', onSelect: () => cfg.onOpenNote(scopePath) }, '-']),
+      : [
+          { label: '打开', onSelect: () => cfg.onOpenNote(scopePath) },
+          { label: cfg.isFavorite(scopePath) ? '取消收藏' : '收藏', onSelect: () => cfg.onToggleFavorite(scopePath) },
+          '-',
+        ]),
     {
       label: '重命名…',
       onSelect: async () => {

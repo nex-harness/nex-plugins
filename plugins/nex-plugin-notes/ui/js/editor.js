@@ -37,6 +37,7 @@ const {
   placeholder,
   ViewPlugin,
   Decoration,
+  WidgetType,
   RangeSetBuilder,
 } = lib;
 
@@ -121,6 +122,36 @@ const highlightStyle = HighlightStyle.define([
   { tag: tags.contentSeparator, color: 'var(--muted)' },
 ]);
 
+class TaskCheckboxWidget extends WidgetType {
+  constructor(from, checked) {
+    super();
+    this.from = from;
+    this.checked = checked;
+  }
+
+  eq(other) {
+    return other instanceof TaskCheckboxWidget && other.from === this.from && other.checked === this.checked;
+  }
+
+  toDOM(view) {
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.className = 'cm-task-checkbox';
+    box.checked = this.checked;
+    box.addEventListener('mousedown', (e) => e.preventDefault());
+    box.addEventListener('click', (e) => {
+      e.preventDefault();
+      const next = this.checked ? '[ ]' : '[x]';
+      view.dispatch({ changes: { from: this.from, to: this.from + 3, insert: next } });
+    });
+    return box;
+  }
+
+  ignoreEvent() {
+    return true;
+  }
+}
+
 function decorationPlugin() {
   return ViewPlugin.fromClass(
     class {
@@ -128,7 +159,7 @@ function decorationPlugin() {
         this.decorations = buildDecorations(view);
       }
       update(update) {
-        if (update.docChanged || update.viewportChanged) {
+        if (update.docChanged || update.viewportChanged || update.selectionSet) {
           this.decorations = buildDecorations(update.view);
         }
       }
@@ -137,31 +168,93 @@ function decorationPlugin() {
   );
 }
 
+// Live-preview-lite: hide ** / __ / ~~ / == / ` markers on lines without the
+// cursor, style the revealed text, and render task checkboxes as widgets.
 function buildDecorations(view) {
+  const doc = view.state.doc;
   const ranges = [];
+
+  const activeLines = new Set();
+  for (const sel of view.state.selection.ranges) {
+    const a = doc.lineAt(sel.from).number;
+    const b = doc.lineAt(sel.to).number;
+    for (let n = a; n <= b && n - a < 200; n++) activeLines.add(n);
+  }
+
+  const pushMark = (from, to, cls) => {
+    if (to > from) ranges.push({ from, to, deco: Decoration.mark({ class: cls }) });
+  };
+  const pushHide = (from, to) => {
+    if (to > from) ranges.push({ from, to, deco: Decoration.replace({}) });
+  };
+
   for (const { from, to } of view.visibleRanges) {
-    const text = view.state.doc.sliceString(from, to);
-    const wl = /\[\[[^\[\]\n]{1,300}\]\]/g;
-    let m;
-    while ((m = wl.exec(text)) !== null) {
-      ranges.push({ from: from + m.index, to: from + m.index + m[0].length, cls: 'cm-wikilink' });
-    }
-    const tagRe = /(^|[\s(（【「『,，;；:：])#([A-Za-z0-9_\-\u4e00-\u9fff][\w\-\u4e00-\u9fff/]*)/g;
-    while ((m = tagRe.exec(text)) !== null) {
-      const start = from + m.index + m[1].length;
-      const end = from + m.index + m[0].length;
-      if (m[2] && !/^\d+$/.test(m[2])) ranges.push({ from: start, to: end, cls: 'cm-inline-tag' });
+    let pos = from;
+    while (pos <= to && pos <= doc.length) {
+      const line = doc.lineAt(pos);
+      const text = line.text;
+      processLine(line, text, activeLines, ranges, pushMark, pushHide);
+      if (line.to >= doc.length) break;
+      pos = line.to + 1;
     }
   }
+
   ranges.sort((a, b) => a.from - b.from || a.to - b.to);
   const builder = new RangeSetBuilder();
   let lastTo = -1;
   for (const r of ranges) {
     if (r.from < lastTo) continue; // skip overlaps to keep builder order valid
-    builder.add(r.from, r.to, Decoration.mark({ class: r.cls }));
+    builder.add(r.from, r.to, r.deco);
     lastTo = r.to;
   }
   return builder.finish();
+}
+
+function processLine(line, text, activeLines, ranges, pushMark, pushHide) {
+  // Wikilinks + tags
+  let m;
+  const wl = /\[\[[^\[\]\n]{1,300}\]\]/g;
+  while ((m = wl.exec(text)) !== null) {
+    pushMark(line.from + m.index, line.from + m.index + m[0].length, 'cm-wikilink');
+  }
+  const tagRe = /(^|[\s(（【「『,，;；:：])#([A-Za-z0-9_\-\u4e00-\u9fff][\w\-\u4e00-\u9fff/]*)/g;
+  while ((m = tagRe.exec(text)) !== null) {
+    const start = line.from + m.index + m[1].length;
+    const end = line.from + m.index + m[0].length;
+    if (m[2] && !/^\d+$/.test(m[2])) pushMark(start, end, 'cm-inline-tag');
+  }
+
+  // Task checkbox widget
+  const task = /^(\s*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]/.exec(text);
+  if (task) {
+    const start = line.from + task[1].length;
+    ranges.push({
+      from: start,
+      to: start + 3,
+      deco: Decoration.replace({ widget: new TaskCheckboxWidget(start, task[2].toLowerCase() === 'x') }),
+    });
+  }
+
+  if (activeLines.has(line.number)) return; // reveal raw markdown on the cursor line
+
+  const inline = [
+    { re: /\*\*([^*\n]+)\*\*/g, len: 2, inner: null },
+    { re: /__([^_\n]+)__/g, len: 2, inner: null },
+    { re: /~~([^~\n]+)~~/g, len: 2, inner: 'cm-strike' },
+    { re: /==([^=\n]+)==/g, len: 2, inner: 'cm-highlight' },
+    { re: /`([^`\n]+)`/g, len: 1, inner: null },
+  ];
+  for (const { re, len, inner } of inline) {
+    re.lastIndex = 0;
+    let match;
+    while ((match = re.exec(text)) !== null) {
+      const start = line.from + match.index;
+      const end = start + match[0].length;
+      pushHide(start, start + len);
+      pushHide(end - len, end);
+      if (inner) pushMark(start + len, end - len, inner);
+    }
+  }
 }
 
 function wrapSelection(view, before, after) {

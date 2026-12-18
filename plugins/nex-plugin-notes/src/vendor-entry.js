@@ -21,6 +21,7 @@ export {
   placeholder,
   ViewPlugin,
   Decoration,
+  WidgetType,
 } from '@codemirror/view';
 
 export {
