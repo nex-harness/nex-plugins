@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated_at": 1797339721,
+  "generated_at": 1797614606,
   "plugins": [
     {
       "id": "nex-plugin-deepseek",
@@ -50,21 +50,22 @@
       "skills": [],
       "ui": null,
       "filename": "nex-plugin-deepseek.nexapp",
-      "sha256": "3962336608a3b8e40328f7e8ced34600f1332c9e3070633640437f51a1e60c37",
+      "sha256": "3926fe11f2d569057872dc5eb4263f4299af5cba8749f9acddc2e7cd6846669e",
       "official": true,
       "author": "Nex Official"
     },
     {
       "id": "nex-plugin-notes",
       "name": "Notes",
-      "version": "0.1.0",
-      "description": "Local-First Markdown workspace with [[wikilinks]], backlinks, and pluggable sync providers.",
+      "version": "0.2.0",
+      "description": "Local-First Markdown workspace with multiple vaults, [[wikilinks]], backlinks, and pluggable sync providers.",
       "icon": "book-open",
       "runtime": "js",
       "targets": [],
       "provides": [],
       "permissions": [
         "fs:scope:notes",
+        "kv",
         "capabilities:sync.provider",
         "chat.insert"
       ],
@@ -78,10 +79,10 @@
           "workbench_tab"
         ],
         "title": "Notes",
-        "description": "Local-First Markdown knowledge base with wikilinks & sync"
+        "description": "Local-First Markdown knowledge base with vaults, wikilinks & sync"
       },
       "filename": "nex-plugin-notes.nexapp",
-      "sha256": "ab5a90459ce5744cc099637f46080a77a329e406c167033def5f56a4b7016559",
+      "sha256": "3e5ec6f4d200654d9b0311e553ba84c7365be44b5eaf58d275779fd7d3b31f01",
       "official": true,
       "author": "Nex Official"
     },
@@ -146,7 +147,7 @@
       "skills": [],
       "ui": null,
       "filename": "nex-plugin-openrouter.nexapp",
-      "sha256": "2befd53e02e263b36259ae09d0ebda8e1f897f1f5e8ce0fa045c58f80e479d0e",
+      "sha256": "ab04594af6370276375140cc180f73f666943012fb5fe7162f7f99c10374a4aa",
       "official": true,
       "author": "Nex Official"
     },
@@ -190,7 +191,7 @@
       ],
       "ui": null,
       "filename": "nex-plugin-pr-review.nexapp",
-      "sha256": "5bed0b1e6d516d2c4d70f019e661939e4f83bafd57582cb71ba22ad733c8384d",
+      "sha256": "6ec80bcc79401f91f2c513c110b46b236d5dcd41f3dbc860857d68a66781c151",
       "official": true,
       "author": "Nex Official"
     },

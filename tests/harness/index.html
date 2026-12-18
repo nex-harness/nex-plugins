@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Nex Notes Plugin — Local Host Harness</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; font-family: -apple-system, system-ui, sans-serif; background: #0f172a; color: #e2e8f0; }
+      body { display: flex; flex-direction: column; }
+      header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #1e293b; font-size: 12px; }
+      header button, header select { height: 24px; font-size: 12px; }
+      header .spacer { flex: 1; }
+      #frame-wrap { flex: 1; min-height: 0; position: relative; }
+      iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>Mock Nex Host</strong>
+      <label>slot
+        <select id="slot-select">
+          <option value="workbench_tab">workbench_tab</option>
+          <option value="rail">rail</option>
+        </select>
+      </label>
+      <label>theme
+        <select id="theme-select">
+          <option value="light">light</option>
+          <option value="dark">dark</option>
+        </select>
+      </label>
+      <button id="reset-btn">重置存储并重载</button>
+      <span class="spacer"></span>
+      <span id="status"></span>
+    </header>
+    <div id="frame-wrap">
+      <iframe id="plugin-frame"></iframe>
+    </div>
+    <script src="./host.js"></script>
+  </body>
+</html>

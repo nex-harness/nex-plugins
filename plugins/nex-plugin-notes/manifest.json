@@ -1,15 +1,15 @@
 {
   "id": "nex-plugin-notes",
   "name": "Notes",
-  "version": "0.1.0",
-  "description": "Local-First Markdown workspace with [[wikilinks]], backlinks, and pluggable sync providers.",
+  "version": "0.2.0",
+  "description": "Local-First Markdown workspace with multiple vaults, [[wikilinks]], backlinks, and pluggable sync providers.",
   "icon": "book-open",
   "runtime": "js",
   "ui": {
     "entry": "ui/index.html",
     "slots": ["rail", "workbench_tab"],
     "title": "Notes",
-    "description": "Local-First Markdown knowledge base with wikilinks & sync"
+    "description": "Local-First Markdown knowledge base with vaults, wikilinks & sync"
   },
-  "permissions": ["fs:scope:notes", "capabilities:sync.provider", "chat.insert"]
+  "permissions": ["fs:scope:notes", "kv", "capabilities:sync.provider", "chat.insert"]
 }

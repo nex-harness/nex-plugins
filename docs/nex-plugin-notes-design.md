@@ -1,6 +1,6 @@
 # nex-plugin-notes 重构设计（对齐 Obsidian 体验）
 
-- 状态：已确认设计，尚未实现
+- 状态：**P0 已实现**（含多 Vault 选择器与存储路径展示）；P1/P2 待实现
 - 范围：`plugins/nex-plugin-notes`（插件侧），宿主改动另列 backlog
 - 决策：编辑器内核 **CodeMirror 6 + esbuild 预打包**；第一版（P1）必须包含 **完整 Markdown 语法 + 阅读视图排版**、**全库搜索面板（高亮/替换）**、**多标签页 + 前进后退**；宿主能力改动**后置**。
 
@@ -259,25 +259,40 @@ clean ──edit──▶ dirty ──(600ms debounce / Cmd+S / flush)──▶ 
 
 | key | 内容 |
 |---|---|
-| `notes.workspace.v1` | tabs、activeTab、导航历史、布局（侧栏宽度/开关、视图模式） |
-| `notes.ui.v1` | 主题覆盖、字号、行宽、行号开关、折叠文件夹集合 |
-| `notes.recent.v1` | 最近打开（上限 20） |
-| `notes.searchHistory.v1` | 搜索历史（上限 30） |
-| `notes.index.v1` | 索引快照（见 §6） |
-| `notes.conflicts.v1` | 未解决/已解决冲突日志（上限 50） |
+| `notes.workspace.v2` | 已实现：`activeVaultId`、`vaults[]`、`ui.collapsed[vaultId]`、`sessions[vaultId] = { activePath, mode }`；P1 在此扩展 tabs / 导航历史 |
+| `notes.index.<vaultId>.v1` | 已实现：每个 Vault 一份索引快照（见 §6） |
+| `notes.trash.v1` | 已实现：回收站台账 `{ id, trashPath, originalPath, name, kind, deletedAt }` |
+| `notes.ui.v1` | P1：主题覆盖、字号、行宽、行号开关 |
+| `notes.recent.v1` | P2：最近打开（上限 20） |
+| `notes.searchHistory.v1` | P1：搜索历史（上限 30） |
+| `notes.conflicts.v1` | P2：冲突日志（上限 50） |
+
+## 11.5 多 Vault 与存储位置（P0 已实现）
+
+宿主 fs scope 固定为 `plugin_data/notes/`（无法从插件侧指向任意磁盘目录），因此：
+
+- **Vault = scope 内的一个目录**。默认 Vault（id `default`）映射到 scope 根目录 `""`，历史笔记原地保留、不迁移。
+- 新建 Vault 会在 scope 下建同名目录（`<dir>/Welcome.md` 种子笔记），登记到 `notes.workspace.v2.vaults`。
+- **Vault 隔离**：非根 Vault 只看自己目录子树；根 Vault 的文件树与索引会**排除其他 Vault 的目录**（`otherVaultDirs` / `isInOtherVault`）。
+- 重命名 Vault：同步重命名目录，并重映射 `sessions[*].activePath` 与当前文档路径；删除 Vault：整个目录移入 `.trash/`，回收站恢复时重新登记回 registry。
+- 切换 Vault：先 flush 当前文档 → 保存 workspace → detach 当前文档 → 加载目标 Vault 索引/树 → 恢复该 Vault 的 `sessions`（上次打开的笔记与视图模式）。
+- **存储位置可见**：顶栏 Vault 按钮与侧栏底部显示当前 Vault 名与 `plugin_data/notes/<dir>/`；「Vault 与回收站」弹窗展示完整路径、复制路径按钮，并说明桌面端默认 `~/.nex-desktop`、服务端默认 `~/.nex-server`（`-data-dir` 可覆盖）。
+- 宿主新增需求（backlog）：暴露真实数据目录绝对路径 / 允许自定义 Vault 根目录（见 §13）。
 
 ---
 
 ## 12. 分阶段路线
 
-### P0 —— 不丢数据（与内核无关，先做）
-- [ ] 保存队列 + 切页/tab flush + `visibilitychange`/`beforeunload` flush
-- [ ] 基于 `hash` 的乐观并发 + 冲突决议条
-- [ ] 删除确认 + `.trash/` 回收站与恢复
-- [ ] 重命名/移动（`fs.renamePath`）+ 全库 wikilink 自动改写（改前预览）
-- [ ] DOM API 构建节点 + sanitize（修属性注入）
-- [ ] `kv` 持久化 workspace / 折叠状态 / 上次打开
-- [ ] 文件夹折叠 + 树右键菜单（新建/重命名/删除/复制路径）
+### P0 —— 不丢数据（与内核无关，先做）✅ 已实现
+- [x] 保存队列 + 切页/tab flush + `visibilitychange`/`beforeunload` flush
+- [x] 基于 `hash` 的乐观并发 + 冲突决议条（保留本地 / 载入远端 / 另存副本；外部删除也能识别）
+- [x] 删除确认 + `.trash/` 回收站与恢复（台账存 KV；隐藏目录不进树、不参与同步）
+- [x] 重命名/移动（`fs.renamePath`）+ 全库 wikilink 自动改写（改前预览受影响文件与处数）
+- [x] DOM API 构建节点 + `escapeHTML` 转义引号（修属性注入）
+- [x] `kv` 持久化 workspace / 折叠状态 / 上次打开 / 视图模式（需 manifest 声明 `kv` 权限）
+- [x] 文件夹折叠 + 树右键菜单（新建/重命名/删除/复制路径）
+- [x] 多 Vault 选择器与存储位置展示（见 §11.5）
+- [x] 本地 mock host 测试 harness（`tests/harness/`）+ 浏览器 E2E 验证
 
 ### P1 —— 第一版可用编辑器（本次确认的必做范围）
 - [ ] **完整 Markdown 语法 + 阅读视图排版**（§8）
@@ -309,6 +324,7 @@ clean ──edit──▶ dirty ──(600ms debounce / Cmd+S / flush)──▶ 
 | 4 | `fs.search` 支持 regex / 大小写 / 分页 | P3 | 目前上限 100 条且无翻页 |
 | 5 | 二进制写入（附件上传） | P3 | 粘贴图片入库 |
 | 6 | `workbench_tab` 窄屏适配约定 | P3 | 小窗口降级布局 |
+| 7 | 向插件暴露数据目录绝对路径（或允许自定义 Vault 根目录） | P2 | Vault 弹窗显示可点击/可复制的真实路径，支持把 Vault 放到任意磁盘目录 |
 
 ---
 
