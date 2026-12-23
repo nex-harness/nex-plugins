@@ -1,7 +1,66 @@
 {
   "version": 1,
-  "generated_at": 1797615351,
+  "generated_at": 1798013125,
   "plugins": [
+    {
+      "id": "nex-channel-discord",
+      "name": "Discord Channel",
+      "version": "0.1.0",
+      "description": "Bidirectional Discord Gateway v10 bot channel with buttons, threads, streaming edits, and attachments.",
+      "icon": "message-square",
+      "runtime": "js",
+      "targets": [
+        "server",
+        "ui"
+      ],
+      "provides": [
+        "im.channel"
+      ],
+      "permissions": [
+        "im:channel",
+        "http:*",
+        "ws:*",
+        "secrets",
+        "kv"
+      ],
+      "provider": null,
+      "workflows": [],
+      "skills": [],
+      "ui": null,
+      "filename": "nex-channel-discord.nexapp",
+      "sha256": "502c5ce107d2af130989c054842d06e14c580137d60c76f3085f3d430f7e6df7",
+      "official": true,
+      "author": "Nex Official"
+    },
+    {
+      "id": "nex-channel-telegram",
+      "name": "Telegram Channel",
+      "version": "0.1.0",
+      "description": "Bidirectional Telegram bot channel for chatting with Nex, switching runners/models, approving tools, and streaming replies.",
+      "icon": "send",
+      "runtime": "js",
+      "targets": [
+        "server",
+        "ui"
+      ],
+      "provides": [
+        "im.channel"
+      ],
+      "permissions": [
+        "im:channel",
+        "http:*",
+        "secrets",
+        "kv"
+      ],
+      "provider": null,
+      "workflows": [],
+      "skills": [],
+      "ui": null,
+      "filename": "nex-channel-telegram.nexapp",
+      "sha256": "c61f1be4a4bb910b74d4b0a6101b6e75e653c46d8311c63643dc477016d81983",
+      "official": true,
+      "author": "Nex Official"
+    },
     {
       "id": "nex-plugin-deepseek",
       "name": "DeepSeek",
@@ -50,7 +109,7 @@
       "skills": [],
       "ui": null,
       "filename": "nex-plugin-deepseek.nexapp",
-      "sha256": "3926fe11f2d569057872dc5eb4263f4299af5cba8749f9acddc2e7cd6846669e",
+      "sha256": "86215a2e30c792dace1387dca3f2404aaf1f39e955f8d58749ce969d90dec246",
       "official": true,
       "author": "Nex Official"
     },
@@ -82,7 +141,7 @@
         "description": "Local-First Markdown knowledge base with vaults, wikilinks & sync"
       },
       "filename": "nex-plugin-notes.nexapp",
-      "sha256": "bbc39d7e3ea8f426a98a696e38ce19a2e26750e9f4d2c824a57bc984bd988d1a",
+      "sha256": "bcb90049132ce40176edc517a7cecca070457a5d310b8c736705df61a166a5d1",
       "official": true,
       "author": "Nex Official"
     },
@@ -147,7 +206,7 @@
       "skills": [],
       "ui": null,
       "filename": "nex-plugin-openrouter.nexapp",
-      "sha256": "ab04594af6370276375140cc180f73f666943012fb5fe7162f7f99c10374a4aa",
+      "sha256": "c47a9f034a54a00d03476eee761a42ffbf66c92f2137dbf1d5443ba9505ebe23",
       "official": true,
       "author": "Nex Official"
     },
@@ -191,7 +250,7 @@
       ],
       "ui": null,
       "filename": "nex-plugin-pr-review.nexapp",
-      "sha256": "6ec80bcc79401f91f2c513c110b46b236d5dcd41f3dbc860857d68a66781c151",
+      "sha256": "3ff22edd095aa2b72ecf02d24e86864443280982dfc9d12355b87c039b511a7f",
       "official": true,
       "author": "Nex Official"
     },
@@ -215,7 +274,7 @@
       "skills": [],
       "ui": null,
       "filename": "nex-plugin-telegram-notify.nexapp",
-      "sha256": "b7e3dc9ee2a5a0d1b28f1a3d8e0d80f5bb6dba22f728df3dbe089d3767b9059a",
+      "sha256": "638831d82ff049b04841292065d2fc7bfc91a8c348fe7c666c384a7fe99cbd90",
       "official": true,
       "author": "Nex Official"
     },
@@ -242,7 +301,7 @@
       "skills": [],
       "ui": null,
       "filename": "nex-plugin-webdav-sync.nexapp",
-      "sha256": "e1bf6ba7df31d959f5f44dfe1d312349f7fd64a3249db8214f64a8f3390e5fd2",
+      "sha256": "3b8d7b55045cf7788963730830ea88b34bfbea7fa6db4be92e8c2028dfd26e39",
       "official": true,
       "author": "Nex Official"
     }

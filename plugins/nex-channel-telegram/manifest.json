@@ -1,0 +1,50 @@
+{
+  "id": "nex-channel-telegram",
+  "name": "Telegram Channel",
+  "version": "0.1.0",
+  "description": "Bidirectional Telegram bot channel for chatting with Nex, switching runners/models, approving tools, and streaming replies.",
+  "icon": "send",
+  "runtime": "js",
+  "targets": ["server", "ui"],
+  "backend": "backend.js",
+  "provides": ["im.channel"],
+  "permissions": ["im:channel", "http:*", "secrets", "kv"],
+  "channel": {
+    "transports": ["http_poll", "webhook"],
+    "multi_instance": true,
+    "capabilities": {
+      "edit_message": true,
+      "delete_message": true,
+      "inline_buttons": true,
+      "threads": true,
+      "typing": true,
+      "attachments": true,
+      "max_text_len": 3800,
+      "callback_data_max_bytes": 64
+    }
+  },
+  "settings_schema": [
+    {
+      "key": "bot_token",
+      "label": "Bot Token",
+      "type": "password",
+      "required": true,
+      "placeholder": "123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11",
+      "description": "Obtain from @BotFather on Telegram."
+    },
+    {
+      "key": "webhook_secret",
+      "label": "Webhook Secret Token (Optional)",
+      "type": "password",
+      "placeholder": "random-secret-token",
+      "description": "Verified against X-Telegram-Bot-Api-Secret-Token when using webhook transport."
+    },
+    {
+      "key": "api_base_url",
+      "label": "API Base URL (Optional)",
+      "type": "text",
+      "default": "https://api.telegram.org",
+      "placeholder": "https://api.telegram.org"
+    }
+  ]
+}

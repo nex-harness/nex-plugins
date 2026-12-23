@@ -1,0 +1,43 @@
+{
+  "id": "nex-channel-discord",
+  "name": "Discord Channel",
+  "version": "0.1.0",
+  "description": "Bidirectional Discord Gateway v10 bot channel with buttons, threads, streaming edits, and attachments.",
+  "icon": "message-square",
+  "runtime": "js",
+  "targets": ["server", "ui"],
+  "backend": "backend.js",
+  "provides": ["im.channel"],
+  "permissions": ["im:channel", "http:*", "ws:*", "secrets", "kv"],
+  "channel": {
+    "transports": ["websocket"],
+    "multi_instance": true,
+    "capabilities": {
+      "edit_message": true,
+      "delete_message": true,
+      "inline_buttons": true,
+      "threads": true,
+      "typing": true,
+      "attachments": true,
+      "max_text_len": 1900,
+      "callback_data_max_bytes": 100
+    }
+  },
+  "settings_schema": [
+    {
+      "key": "bot_token",
+      "label": "Bot Token",
+      "type": "password",
+      "required": true,
+      "placeholder": "MTIzNDU2Nzg5MDEyMzQ1Njc4OQ.G...",
+      "description": "Discord Bot Token from Discord Developer Portal (enable Message Content Intent)."
+    },
+    {
+      "key": "api_base_url",
+      "label": "API Base URL (Optional)",
+      "type": "text",
+      "default": "https://discord.com/api/v10",
+      "placeholder": "https://discord.com/api/v10"
+    }
+  ]
+}
